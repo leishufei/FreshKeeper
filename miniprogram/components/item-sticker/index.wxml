@@ -1,0 +1,32 @@
+<view
+  wx:if="{{layout === 'row'}}"
+  class="sticker sticker--row press-scale sticker--{{healthStatus}} {{selected ? 'sticker--selected' : ''}} {{leaving ? 'pop-out' : ''}}"
+  hover-class="is-pressed-card"
+  bindtap="onTapSticker"
+>
+  <image class="sticker__img sticker__img--row" src="{{iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+  <view class="sticker__col">
+    <text class="sticker__name sticker__name--row">{{item.name}}</text>
+    <view class="sticker__row-meta">
+      <text class="sticker__badge sticker__badge--{{healthStatus}} num">{{badgeText}}</text>
+      <text class="sticker__meta sticker__meta--row num">{{item.isOpened ? '开封 · ' : ''}}{{item.quantity}}{{item.unit}}</text>
+    </view>
+  </view>
+</view>
+<view
+  wx:else
+  class="sticker press-scale sticker--{{healthStatus}} {{selected ? 'sticker--selected' : ''}} {{leaving ? 'pop-out' : ''}}"
+  hover-class="is-pressed-card"
+  bindtap="onTapSticker"
+>
+  <view class="sticker__top">
+    <text wx:if="{{item.isOpened}}" class="sticker__open">开封</text>
+    <view wx:else />
+    <text class="sticker__badge sticker__badge--{{healthStatus}} num">{{badgeText}}</text>
+  </view>
+
+  <image class="sticker__img" src="{{iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+
+  <text class="sticker__name">{{item.name}}</text>
+  <text class="sticker__meta num">{{ownerTag ? (ownerTag + ' · ') : ''}}{{item.quantity}}{{item.unit}}</text>
+</view>

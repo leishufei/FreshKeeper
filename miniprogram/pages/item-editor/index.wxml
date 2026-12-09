@@ -1,0 +1,326 @@
+<view class="page-container page-container--editor">
+  <!-- 新增模式下，提供单行横向常用速录胶囊 -->
+  <view wx:if="{{!editingItemId}}" class="preset-card">
+    <view class="preset-head">
+      <text class="preset-label">常用速录</text>
+      <text class="preset-hint">{{spaceName}}</text>
+    </view>
+    <scroll-view scroll-x class="preset-scroll">
+      <view
+        wx:for="{{presets}}"
+        wx:key="id"
+        class="preset-chip {{activePresetId === item.id ? 'preset-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectPreset"
+      >
+        <text>{{item.name}}</text>
+        <text class="preset-days num">{{item.shelfLifeDays}}天</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- 必填三件事：叫什么、放哪、哪天到期。其他都收进「更多信息」 -->
+  <view class="surface-card form-card">
+    <view class="form-row {{nameError ? 'form-row--error' : ''}}">
+      <view
+        class="icon-avatar"
+        hover-class="is-pressed"
+        bindtap="onOpenIconPicker"
+        aria-role="button"
+        aria-label="更换图标"
+      >
+        <image class="icon-avatar__img" src="{{imageFileId || iconPreview}}" mode="{{imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+        <text class="icon-avatar__edit">换</text>
+      </view>
+      <input
+        class="form-input name-input"
+        placeholder="物品名称，如：鲜牛奶、冰美式"
+        placeholder-class="form-placeholder"
+        value="{{name}}"
+        focus="{{nameFocus}}"
+        cursor-spacing="120"
+        bindinput="onNameInput"
+      />
+      <view class="scan-btn" hover-class="is-pressed" bindtap="onScanBarcode">扫码</view>
+    </view>
+    <view wx:if="{{nameError}}" class="field-error">请先填写物品名称，或从上方「常用速录」中选择</view>
+
+    <view class="form-row">
+      <text class="form-label">放在哪</text>
+      <picker
+        class="form-picker-wrap"
+        mode="selector"
+        range="{{locations}}"
+        range-key="name"
+        value="{{locationIndex}}"
+        bindchange="onLocationChange"
+      >
+        <view class="form-picker">{{locations[locationIndex].name}}<text class="chevron">›</text></view>
+      </picker>
+    </view>
+
+    <view class="form-row form-row--tight {{spaceType === 'shared' ? '' : 'form-row--last'}} expire-main">
+      <view class="form-label-col">
+        <text class="form-label">哪天到期</text>
+        <text class="form-label-hint num">{{expireDaysText}}</text>
+      </view>
+      <view class="expire-main__right">
+        <view wx:if="{{canOcr}}" class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onOcrDate">拍日期</view>
+        <picker mode="date" value="{{expireDate}}" bindchange="onExpireDateChange">
+          <view class="form-picker num">{{effectiveExpireDate}}<text class="chevron">›</text></view>
+        </picker>
+      </view>
+    </view>
+    <view class="quick-dur-row quick-dur-row--inline">
+      <view
+        wx:for="{{durationOptions}}"
+        wx:key="days"
+        class="dur-chip {{shelfLifeDays === item.days ? 'dur-chip--active' : ''}}"
+        data-days="{{item.days}}"
+        hover-class="is-pressed"
+        bindtap="onSelectQuickDuration"
+      >
+        {{item.label}}
+      </view>
+    </view>
+    <view wx:if="{{expireHint}}" class="expire-hint expire-hint--{{expireHintType}}">
+      {{expireHint}}
+    </view>
+
+    <view wx:if="{{spaceType === 'shared'}}" class="form-row form-row--last">
+      <text class="form-label">物品归属</text>
+      <view class="owner-switch">
+        <view
+          class="owner-opt {{ownership === 'personal' ? 'owner-opt--active' : ''}}"
+          data-val="personal"
+          hover-class="is-pressed"
+          bindtap="onSelectOwnership"
+        >
+          我的
+        </view>
+        <view
+          class="owner-opt {{ownership === 'public' ? 'owner-opt--active' : ''}}"
+          data-val="public"
+          hover-class="is-pressed"
+          bindtap="onSelectOwnership"
+        >
+          公用
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 更多信息：数量、分类、日期细节、开封、提醒、价格、常备、照片、备注 -->
+  <view class="surface-card form-card">
+    <view class="more-head" hover-class="is-pressed" bindtap="onToggleMoreOptions">
+      <view class="form-label-col">
+        <text class="more-title">更多信息</text>
+        <text class="form-label-hint num">{{moreSummary}}</text>
+      </view>
+      <text class="more-summary">{{showMoreOptions ? '收起 ▴' : '展开 ▾'}}</text>
+    </view>
+
+    <block wx:if="{{showMoreOptions}}">
+      <view class="form-row">
+        <text class="form-label">数量与单位</text>
+        <view class="qty-unit-wrap">
+          <view class="stepper">
+            <view class="step-btn" hover-class="is-pressed" bindtap="onDecQuantity">−</view>
+            <text class="step-val num">{{quantity}}</text>
+            <view class="step-btn" hover-class="is-pressed" bindtap="onIncQuantity">+</view>
+          </view>
+          <picker mode="selector" range="{{units}}" value="{{unitIndex}}" bindchange="onUnitChange">
+            <view class="unit-pill">{{units[unitIndex]}} ▾</view>
+          </picker>
+        </view>
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">物品分类</text>
+        <picker
+          class="form-picker-wrap"
+          mode="selector"
+          range="{{categories}}"
+          range-key="name"
+          value="{{categoryIndex}}"
+          bindchange="onCategoryChange"
+        >
+          <view class="form-picker">{{categories[categoryIndex].name}}<text class="chevron">›</text></view>
+        </picker>
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">购买 / 生产日</text>
+        <picker class="form-picker-wrap" mode="date" value="{{purchaseDate}}" bindchange="onPurchaseDateChange">
+          <view class="form-picker num">{{purchaseDate}}<text class="chevron">›</text></view>
+        </picker>
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">保质期</text>
+        <view class="days-input-wrap">
+          <input
+            class="form-input num"
+            type="number"
+            value="{{shelfLifeText}}"
+            cursor-spacing="120"
+            bindinput="onShelfLifeInput"
+            bindblur="onShelfLifeBlur"
+          />
+          <text class="input-unit">天</text>
+        </view>
+      </view>
+
+      <view class="form-row">
+        <view class="form-label-col">
+          <text class="form-label">已开封</text>
+          <text class="form-label-hint">开封后保质期会变短</text>
+        </view>
+        <switch checked="{{isOpened}}" color="#059669" bindchange="onOpenedSwitchChange" />
+      </view>
+
+      <block wx:if="{{isOpened}}">
+        <view class="form-row">
+          <text class="form-label">开封日期</text>
+          <picker class="form-picker-wrap" mode="date" value="{{openedDate}}" bindchange="onOpenedDateChange">
+            <view class="form-picker num">{{openedDate}}<text class="chevron">›</text></view>
+          </picker>
+        </view>
+        <view class="form-row">
+          <text class="form-label">开封后可用</text>
+          <view class="days-input-wrap">
+            <input
+              class="form-input num"
+              type="number"
+              value="{{openedShelfLifeText}}"
+              cursor-spacing="120"
+              bindinput="onOpenedDaysInput"
+              bindblur="onOpenedDaysBlur"
+            />
+            <text class="input-unit">天</text>
+          </view>
+        </view>
+        <view class="effective-strip">
+          <text class="effective-label">包装到期 {{expireDate}}，开封后实际到期</text>
+          <text class="effective-date num">{{effectiveExpireDate}}</text>
+        </view>
+      </block>
+
+      <view class="form-row">
+        <text class="form-label">提前提醒</text>
+        <picker
+          class="form-picker-wrap"
+          mode="selector"
+          range="{{remindOptions}}"
+          value="{{remindIndex}}"
+          bindchange="onRemindChange"
+        >
+          <view class="form-picker">{{remindOptions[remindIndex]}}<text class="chevron">›</text></view>
+        </picker>
+      </view>
+
+      <view class="form-row">
+        <view class="form-label-col">
+          <text class="form-label">价格</text>
+          <text class="form-label-hint">用来算「本月浪费了多少钱」</text>
+        </view>
+        <view class="days-input-wrap">
+          <text class="input-unit">¥</text>
+          <input
+            class="form-input num price-input"
+            type="digit"
+            placeholder="选填"
+            placeholder-class="form-placeholder"
+            value="{{priceText}}"
+            cursor-spacing="120"
+            bindinput="onPriceInput"
+          />
+        </view>
+      </view>
+
+      <view class="form-row">
+        <view class="form-label-col">
+          <text class="form-label">常备品</text>
+          <text class="form-label-hint">用完或快用完时自动加入待购</text>
+        </view>
+        <switch checked="{{isStaple}}" color="#059669" bindchange="onStapleChange" />
+      </view>
+      <view wx:if="{{isStaple}}" class="form-row">
+        <text class="form-label">剩几{{units[unitIndex]}}时补货</text>
+        <view class="stepper">
+          <view class="step-btn" hover-class="is-pressed" bindtap="onDecRestock">−</view>
+          <text class="step-val num">{{restockAt === 0 ? '用完' : restockAt}}</text>
+          <view class="step-btn" hover-class="is-pressed" bindtap="onIncRestock">+</view>
+        </view>
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">实物照片</text>
+        <view wx:if="{{!imageFileId}}" class="pill-btn" hover-class="is-pressed" bindtap="onChoosePhoto">拍照 / 相册</view>
+        <view wx:else class="photo-actions">
+          <image
+            class="thumb-img"
+            src="{{imageFileId}}"
+            mode="aspectFill"
+            bindtap="onPreviewPhoto"
+          />
+          <view
+            class="pill-btn pill-btn--danger pill-btn--sm"
+            hover-class="is-pressed"
+            bindtap="onRemovePhoto"
+          >
+            移除
+          </view>
+        </view>
+      </view>
+
+      <view class="form-row form-row--last">
+        <text class="form-label">备注说明</text>
+        <input
+          class="form-input"
+          placeholder="选填，如冰箱门边第二层"
+          value="{{notes}}"
+          cursor-spacing="120"
+          bindinput="onNotesInput"
+        />
+      </view>
+    </block>
+  </view>
+
+  <view class="bottom-bar">
+    <button class="btn-brand" loading="{{saving}}" bindtap="onSaveItem">
+      {{editingItemId ? '保存修改' : '保存并放入「' + locations[locationIndex].name + '」'}}
+    </button>
+  </view>
+
+  <!-- 图标选择：自动匹配 + 按分类分组的全部图标 -->
+  <fk-sheet show="{{showIconPicker}}" title="选择图标" subtitle="不选就按名称自动匹配" bind:close="onCloseIconPicker">
+    <view class="icon-auto {{!iconPicked ? 'icon-auto--on' : ''}}" hover-class="is-pressed" bindtap="onPickAutoIcon">
+      <image class="icon-auto__img" src="{{autoIconPath}}" mode="aspectFit" />
+      <view class="icon-auto__text">
+        <text class="icon-auto__title">自动匹配</text>
+        <text class="icon-auto__desc">按名称和分类选图标，改名后会跟着变</text>
+      </view>
+      <text wx:if="{{!iconPicked}}" class="icon-auto__check">✓</text>
+    </view>
+    <view wx:for="{{iconGroups}}" wx:for-item="group" wx:key="id" class="icon-group">
+      <text class="icon-group__title">{{group.name}}</text>
+      <view class="icon-grid">
+        <view
+          wx:for="{{group.icons}}"
+          wx:key="key"
+          class="icon-cell {{iconPicked && iconKey === item.key ? 'icon-cell--on' : ''}}"
+          data-key="{{item.key}}"
+          hover-class="is-pressed"
+          bindtap="onPickIcon"
+        >
+          <image class="icon-cell__img" src="{{item.path}}" mode="aspectFit" lazy-load />
+          <text class="icon-cell__name">{{item.name}}</text>
+        </view>
+      </view>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

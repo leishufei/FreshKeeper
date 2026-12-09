@@ -1,0 +1,9 @@
+{
+  "name": "spaceManager",
+  "version": "1.0.0",
+  "description": "家庭共享空间、邀请码与储物位置管理",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

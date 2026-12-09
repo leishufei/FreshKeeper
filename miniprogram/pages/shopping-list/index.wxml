@@ -1,0 +1,247 @@
+<view class="page-container {{checkedList.length > 0 ? 'page-container--with-restock' : ''}}">
+  <view wx:if="{{spaces.length > 1}}" class="scope-bar">
+    <view class="scope-switch">
+      <view
+        class="scope-pill {{scope === 'current' ? 'scope-pill--active' : ''}}"
+        data-scope="current"
+        hover-class="is-pressed"
+        bindtap="onScopeChange"
+      >
+        {{spaceName}}
+      </view>
+      <view
+        class="scope-pill {{scope === 'all' ? 'scope-pill--active' : ''}}"
+        data-scope="all"
+        hover-class="is-pressed"
+        bindtap="onScopeChange"
+      >
+        全部空间汇总
+      </view>
+    </view>
+  </view>
+
+  <view class="surface-card add-row">
+    <picker
+      wx:if="{{scope === 'all' && spaces.length > 1}}"
+      mode="selector"
+      range="{{spaces}}"
+      range-key="name"
+      value="{{targetSpaceIndex}}"
+      bindchange="onTargetSpaceChange"
+    >
+      <view class="target-space-pill">{{spaces[targetSpaceIndex].name}} ▾</view>
+    </picker>
+    <input
+      class="add-input"
+      placeholder="添加待购（如：鸡蛋、咖啡）"
+      value="{{newItemName}}"
+      confirm-type="done"
+      cursor-spacing="120"
+      bindinput="onNameInput"
+      bindfocus="onInputFocus"
+      bindblur="onInputBlur"
+      bindconfirm="onAddShoppingItem"
+    />
+    <view class="mini-brand-btn {{newItemName ? '' : 'mini-brand-btn--idle'}}" hover-class="is-pressed" bindtap="onAddShoppingItem">添加</view>
+  </view>
+
+  <!-- 输入联想：常买记录 + 内置预设，点一下直接加入 -->
+  <view wx:if="{{newItemName && suggestions.length > 0}}" class="suggest-card">
+    <view
+      wx:for="{{suggestions}}"
+      wx:key="name"
+      class="suggest-row"
+      data-name="{{item.name}}"
+      hover-class="is-pressed-card"
+      bindtap="onPickSuggestion"
+    >
+      <image class="suggest-row__icon" src="{{item.iconPath}}" mode="aspectFit" />
+      <text class="suggest-row__name">{{item.name}}</text>
+      <text wx:if="{{item.hint}}" class="suggest-row__hint">{{item.hint}}</text>
+      <text class="suggest-row__add">+ 加入</text>
+    </view>
+  </view>
+
+  <!-- 常买：输入框为空时显示，按已用完记录排序 -->
+  <view wx:elif="{{!newItemName && frequentNames.length > 0}}" class="frequent-bar">
+    <text class="frequent-bar__label">常买</text>
+    <scroll-view scroll-x class="frequent-scroll" enhanced show-scrollbar="{{false}}">
+      <view
+        wx:for="{{frequentNames}}"
+        wx:key="*this"
+        class="frequent-chip"
+        data-name="{{item}}"
+        hover-class="is-pressed"
+        bindtap="onTapFrequent"
+      >+ {{item}}</view>
+    </scroll-view>
+  </view>
+
+  <view class="surface-card">
+    <view class="list-head">
+      <view class="list-head-left">
+        <text class="section-title">待采购</text>
+        <text class="section-meta num">{{pendingList.length}} 项</text>
+      </view>
+      <view wx:if="{{pendingList.length > 0}}" class="list-head-right">
+        <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onCopyList">复制</view>
+        <button class="pill-btn pill-btn--sm pill-btn--brand share-btn" open-type="share">发给家人</button>
+      </view>
+    </view>
+
+    <block wx:if="{{pendingList.length > 0}}">
+      <!-- 按分类分组，逛超市时按区域买；交互对标「提醒事项」：点圆圈勾选，点名称编辑，右侧调数量 -->
+      <block wx:for="{{pendingGroups}}" wx:for-item="group" wx:key="id">
+      <view class="shop-group-title">
+        <text>{{group.name}}</text>
+        <text class="num">{{group.items.length}}</text>
+      </view>
+      <view wx:for="{{group.items}}" wx:key="_id" class="shop-row {{checkingId === item._id ? 'shop-row--checking' : ''}}">
+        <view
+          class="check-hit"
+          data-id="{{item._id}}"
+          hover-class="is-pressed"
+          bindtap="onToggleCheck"
+          aria-role="checkbox"
+          aria-label="标记已买"
+        >
+          <view class="check-box {{checkingId === item._id ? 'check-box--on check-box--pop' : ''}}">{{checkingId === item._id ? '✓' : ''}}</view>
+        </view>
+        <view class="shop-main" data-id="{{item._id}}" hover-class="is-pressed" bindtap="onOpenEditRow">
+          <image class="shop-icon" src="{{item.iconPath}}" mode="aspectFit" />
+          <view class="shop-info">
+            <view class="shop-name-row">
+              <text class="shop-name">{{item.name}}</text>
+              <text wx:if="{{item.autoAdded}}" class="auto-tag">常备补货</text>
+            </view>
+            <text class="shop-meta num">{{scope === 'all' && item.spaceName ? item.spaceName + ' · ' : ''}}{{item.locationName}} · 保质 {{item.shelfLifeDays || 7}} 天</text>
+          </view>
+        </view>
+        <view class="row-controls">
+          <view
+            class="mini-step {{item.quantity <= 1 ? 'mini-step--disabled' : ''}}"
+            data-id="{{item._id}}"
+            data-delta="-1"
+            hover-class="{{item.quantity <= 1 ? '' : 'is-pressed'}}"
+            bindtap="onAdjustQty"
+          >−</view>
+          <text class="shop-qty num">{{item.quantity}}{{item.unit}}</text>
+          <view
+            class="mini-step"
+            data-id="{{item._id}}"
+            data-delta="1"
+            hover-class="is-pressed"
+            bindtap="onAdjustQty"
+          >+</view>
+        </view>
+      </view>
+      </block>
+    </block>
+    <view wx:elif="{{loaded}}" class="empty-inline">
+      <image class="empty-inline__illus" src="/assets/illus/empty-bag.svg" mode="aspectFit" />
+      <text class="empty-inline__title">清单是空的</text>
+      <text class="empty-inline__desc">在上方输入要买的东西，或物品用完时顺手加入</text>
+    </view>
+  </view>
+
+  <view wx:if="{{checkedList.length > 0}}" class="surface-card">
+    <view class="list-head">
+      <view>
+        <text class="section-title">已买到</text>
+        <text class="section-sub">点「一键入库」放回收纳格，点圆圈可撤回</text>
+      </view>
+      <view class="list-head-right">
+        <text class="section-meta num">{{checkedList.length}} 项</text>
+        <view class="pill-btn pill-btn--sm pill-btn--danger" hover-class="is-pressed" bindtap="onClearChecked">清空</view>
+      </view>
+    </view>
+
+    <view
+      wx:for="{{checkedList}}"
+      wx:key="_id"
+      class="shop-row shop-row--checked"
+      data-id="{{item._id}}"
+      hover-class="is-pressed"
+      bindtap="onToggleCheck"
+    >
+      <view class="check-hit">
+        <view class="check-box check-box--on">✓</view>
+      </view>
+      <view class="shop-main">
+        <image class="shop-icon" src="{{item.iconPath}}" mode="aspectFit" />
+        <view class="shop-info">
+          <text class="shop-name">{{item.name}}</text>
+          <text class="shop-meta num">{{scope === 'all' && item.spaceName ? item.spaceName + ' · ' : ''}}{{item.locationName}} · {{item.quantity}}{{item.unit}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <!-- 仅在有已买齐条目时浮现底栏 -->
+  <view wx:if="{{checkedList.length > 0}}" class="bottom-bar bottom-bar--tabpage">
+    <button class="btn-brand" loading="{{busy}}" bindtap="onRestockChecked">
+      一键入库（{{checkedList.length}} 件）
+    </button>
+  </view>
+
+  <!-- 编辑待购弹窗 -->
+  <fk-sheet
+    show="{{editingItem ? true : false}}"
+    title="编辑待购"
+    hasFooter="{{true}}"
+    bind:close="onCloseEditModal"
+  >
+    <block wx:if="{{editingItem}}">
+      <view class="edit-row">
+        <text class="edit-label">物品名称</text>
+        <input
+          class="edit-input"
+          value="{{editName}}"
+          cursor-spacing="120"
+          bindinput="onEditNameInput"
+        />
+      </view>
+      <view class="edit-row">
+        <text class="edit-label">数量与单位</text>
+        <view class="edit-qty-wrap">
+          <view class="mini-step" hover-class="is-pressed" bindtap="onDecEditQty">−</view>
+          <text class="shop-qty num">{{editQty}}</text>
+          <view class="mini-step" hover-class="is-pressed" bindtap="onIncEditQty">+</view>
+          <picker mode="selector" range="{{units}}" value="{{editUnitIndex}}" bindchange="onEditUnitChange">
+            <view class="edit-picker">{{units[editUnitIndex]}} ▾</view>
+          </picker>
+        </view>
+      </view>
+      <view class="edit-row">
+        <text class="edit-label">默认收纳格</text>
+        <picker mode="selector" range="{{editLocations}}" range-key="name" value="{{editLocationIndex}}" bindchange="onEditLocationChange">
+          <view class="edit-picker">{{editLocations[editLocationIndex].name}} ›</view>
+        </picker>
+      </view>
+      <view class="edit-row">
+        <text class="edit-label">物品分类</text>
+        <picker mode="selector" range="{{categories}}" range-key="name" value="{{editCategoryIndex}}" bindchange="onEditCategoryChange">
+          <view class="edit-picker">{{categories[editCategoryIndex].name}} ›</view>
+        </picker>
+      </view>
+      <view class="edit-row edit-row--last">
+        <text class="edit-label">入库后保质期（天）</text>
+        <input
+          class="edit-input num"
+          type="number"
+          value="{{editShelfLifeText}}"
+          cursor-spacing="120"
+          bindinput="onEditShelfLifeInput"
+          bindblur="onEditShelfLifeBlur"
+        />
+      </view>
+    </block>
+
+    <view slot="footer" wx:if="{{editingItem}}" class="btn-row">
+      <button class="btn-danger-outline" loading="{{busy}}" bindtap="onDeleteEditingRow">删除</button>
+      <button class="btn-brand" loading="{{busy}}" bindtap="onSaveEditRow">保存</button>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

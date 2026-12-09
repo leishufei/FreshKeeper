@@ -1,0 +1,23 @@
+{
+  "name": "fresh-keeper",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "keywords": [
+    "wechat-miniprogram",
+    "miniprogram",
+    "cloudbase",
+    "typescript",
+    "expiry-tracker",
+    "freshkeeper"
+  ],
+  "description": "鲜期管家 FreshKeeper - 日常物品有效期管理与微信临期提醒小程序",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/freshkeeper.test.js"
+  },
+  "devDependencies": {
+    "miniprogram-api-typings": "^4.0.0",
+    "typescript": "^5.6.3"
+  }
+}

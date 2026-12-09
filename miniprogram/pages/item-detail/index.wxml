@@ -1,0 +1,254 @@
+<!-- 加载骨架：避免进入详情页时整页空白 -->
+<view class="page-container" wx:if="{{!item}}">
+  <view class="surface-card">
+    <view class="skel-head">
+      <view class="skeleton-block skel-icon" />
+      <view class="skel-lines">
+        <view class="skeleton-block skel-line skel-line--lg" />
+        <view class="skeleton-block skel-line" />
+      </view>
+    </view>
+    <view class="skeleton-block skel-bar" />
+  </view>
+  <view class="surface-card">
+    <view class="skeleton-block skel-line skel-line--full" />
+    <view class="skeleton-block skel-line skel-line--full" />
+    <view class="skeleton-block skel-line skel-line--full" />
+  </view>
+</view>
+
+<view class="page-container page-container--detail" wx:else>
+  <view class="surface-card">
+    <view class="detail-head">
+      <image
+        class="detail-icon"
+        src="{{iconPath}}"
+        mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}"
+      />
+      <view class="detail-title-wrap">
+        <text class="detail-title">{{item.name}}</text>
+        <text class="detail-sub">{{categoryName}}{{ownerLabel ? ' · ' + ownerLabel : ''}}</text>
+      </view>
+      <view
+        wx:if="{{item.status === 'active'}}"
+        class="pill-btn"
+        hover-class="is-pressed"
+        bindtap="onGoEdit"
+      >
+        编辑
+      </view>
+    </view>
+
+    <!-- 效期主信息：大号剩余天数 + 剩余保质期进度条 -->
+    <view wx:if="{{item.status === 'active'}}" class="life-hero life-hero--{{healthStatus}}">
+      <view class="life-hero__top">
+        <text class="life-hero__label num">{{remainingLabel}}</text>
+        <text class="life-hero__date num">{{item.effectiveExpireDate}} 到期</text>
+      </view>
+      <view class="life-bar">
+        <view class="life-bar__fill" style="width: {{lifeProgress}}%;" />
+      </view>
+    </view>
+    <view wx:else class="detail-status-row">
+      <text class="archive-pill archive-pill--{{item.status}}">
+        {{item.status === 'consumed' ? '已用完' : '已丢弃'}}
+      </text>
+    </view>
+
+    <view wx:if="{{item.status !== 'active'}}" class="archive-banner">
+      <text>
+        该物品已于 {{resolvedDateText || '近期'}} 标记为「{{item.status === 'consumed' ? '已用完' : '已过期丢弃'}}」，可随时恢复为在库或加入待购清单。
+      </text>
+    </view>
+
+    <picker
+      wx:if="{{item.status === 'active'}}"
+      mode="selector"
+      range="{{locations}}"
+      range-key="name"
+      value="{{locationIndex}}"
+      bindchange="onLocationPickerChange"
+    >
+      <view class="info-row">
+        <text class="info-label">存放位置</text>
+        <text class="info-val">{{locationName}} ›</text>
+      </view>
+    </picker>
+    <view wx:else class="info-row">
+      <text class="info-label">存放位置</text>
+      <text class="info-val">{{locationName}}</text>
+    </view>
+
+    <view wx:if="{{item.status === 'active'}}" class="qty-bar">
+      <text class="qty-label">当前余量</text>
+      <view class="stepper">
+        <view class="step-btn" hover-class="is-pressed" data-delta="-1" bindtap="onAdjustQty">−</view>
+        <text class="step-val num">{{item.quantity}}{{item.unit}}</text>
+        <view class="step-btn" hover-class="is-pressed" data-delta="1" bindtap="onAdjustQty">+</view>
+      </view>
+    </view>
+
+    <image
+      wx:if="{{item.imageFileId}}"
+      class="detail-photo"
+      src="{{item.imageFileId}}"
+      mode="aspectFill"
+      bindtap="onPreviewPhoto"
+    />
+    <view wx:if="{{item.price || item.isStaple}}" class="info-row">
+      <text class="info-label">{{item.price ? '价格' : '常备品'}}</text>
+      <text class="info-val num">{{item.price ? '¥' + item.price : ''}}{{item.price && item.isStaple ? ' · ' : ''}}{{item.isStaple ? (item.restockAt ? '常备，剩 ' + item.restockAt + item.unit + ' 时补货' : '常备，用完自动补货') : ''}}</text>
+    </view>
+    <text wx:if="{{item.notes}}" class="detail-notes">{{item.notes}}</text>
+  </view>
+
+  <view class="surface-card">
+    <text class="section-title">日期信息</text>
+    <view class="ledger-row">
+      <text class="ledger-key">购买/生产日</text>
+      <text class="ledger-val num">{{item.purchaseDate}}</text>
+    </view>
+    <block wx:if="{{item.isOpened}}">
+      <view class="ledger-row">
+        <text class="ledger-key">包装到期日</text>
+        <text class="ledger-val num">{{item.expireDate}}</text>
+      </view>
+      <view class="ledger-row">
+        <text class="ledger-key">开封</text>
+        <text class="ledger-val num">{{openedMMDD}} 开封，开封后 {{item.openedShelfLifeDays}} 天内用完</text>
+      </view>
+      <view class="ledger-row">
+        <text class="ledger-key">实际到期日</text>
+        <text class="ledger-val ledger-val--strong num">{{item.effectiveExpireDate}}</text>
+      </view>
+    </block>
+    <view wx:else class="ledger-row">
+      <text class="ledger-key">到期日</text>
+      <text class="ledger-val ledger-val--strong num">{{item.effectiveExpireDate}}</text>
+    </view>
+    <view class="ledger-row ledger-row--last">
+      <text class="ledger-key">开始提醒日</text>
+      <text class="ledger-val num">{{remindStartDate}}</text>
+    </view>
+  </view>
+
+  <!-- 次要操作：开封 / 转冷冻（主操作放在吸底栏，对标电商详情页「底部主按钮」布局） -->
+  <view wx:if="{{item.status === 'active'}}" class="surface-card">
+    <text class="section-title">状态变更</text>
+    <view class="btn-row secondary-row">
+      <button
+        wx:if="{{item.isOpened}}"
+        class="btn-outline"
+        loading="{{busy}}"
+        bindtap="onToggleOpened"
+      >
+        取消开封
+      </button>
+      <button
+        wx:else
+        class="btn-outline"
+        loading="{{busy}}"
+        bindtap="onOpenOpenedModal"
+      >
+        标记开封
+      </button>
+      <button
+        wx:if="{{canFreeze}}"
+        class="btn-outline"
+        loading="{{busy}}"
+        bindtap="onOpenFreezeModal"
+      >
+        转冷冻
+      </button>
+    </view>
+  </view>
+
+  <view class="danger-link-wrap">
+    <view class="danger-link" hover-class="is-pressed" bindtap="onDeleteItem">
+      {{item.status === 'active' ? '删除这条记录' : '彻底删除'}}
+    </view>
+  </view>
+
+  <!-- 吸底主操作栏 -->
+  <view class="bottom-bar">
+    <block wx:if="{{item.status === 'active'}}">
+      <view class="check-toggle bar-check" hover-class="is-pressed" bindtap="onToggleAddShop">
+        <view class="check-toggle__box {{addShop ? 'check-toggle__box--on' : ''}}">
+          {{addShop ? '✓' : ''}}
+        </view>
+        <text>用完后加入待购清单</text>
+      </view>
+      <!-- 丢弃是次要操作：中性描边、窄一些；「已用完」是主操作，占更宽 -->
+      <view class="btn-row btn-row--weighted">
+        <button class="btn-outline btn-minor" loading="{{busy}}" bindtap="onDiscard">丢弃</button>
+        <button class="btn-brand btn-major" loading="{{busy}}" bindtap="onConsume">已用完</button>
+      </view>
+    </block>
+    <view wx:else class="btn-row">
+      <button class="btn-outline" loading="{{busy}}" bindtap="onAddToShoppingFromArchive">加入待购</button>
+      <button class="btn-brand" loading="{{busy}}" bindtap="onRestoreActive">恢复为在库</button>
+    </view>
+  </view>
+
+  <!-- Sheet 1：标记今日已开封 -->
+  <fk-sheet
+    show="{{showOpenModal}}"
+    title="标记今日已开封"
+    hasFooter="{{true}}"
+    bind:close="onCloseOpenedModal"
+  >
+    <block wx:if="{{item}}">
+      <view class="open-row">
+        <text class="open-label">开封后几天内用完</text>
+        <view class="open-input-wrap">
+          <input
+            class="open-input num"
+            type="number"
+            value="{{openedDaysText}}"
+            cursor-spacing="120"
+            bindinput="onOpenedDaysInput"
+            bindblur="onOpenedDaysBlur"
+          />
+          <text class="open-unit">天</text>
+        </view>
+      </view>
+      <text class="open-preview num">
+        开封后到期：{{openPreviewDate}}{{openPreviewDate === item.expireDate ? '（包装到期日更早，到期日不变）' : ''}}
+      </text>
+    </block>
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onToggleOpened">确认按开封重算效期</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 2：移入冰箱冷冻 -->
+  <fk-sheet
+    show="{{showFreezeModal}}"
+    title="移入冰箱冷冻"
+    hasFooter="{{true}}"
+    bind:close="onCloseFreezeModal"
+  >
+    <view class="freeze-row">
+      <text class="freeze-label">选择延长期</text>
+      <view class="freeze-chips">
+        <view
+          wx:for="{{freezerExtendOptions}}"
+          wx:key="*this"
+          class="freeze-chip {{freezerExtendDays === item ? 'freeze-chip--active' : ''}}"
+          data-days="{{item}}"
+          hover-class="is-pressed"
+          bindtap="onSelectFreezerDays"
+        >
+          +{{item}}天
+        </view>
+      </view>
+    </view>
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onTransferFreezer">
+        移入冷冻并延长 +{{freezerExtendDays}} 天
+      </button>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

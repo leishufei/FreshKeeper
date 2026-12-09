@@ -1,0 +1,31 @@
+<view class="item-card press-scale item-card--{{healthStatus}} {{flat ? 'item-card--flat' : ''}}" hover-class="is-pressed-card" bindtap="onCardTap">
+  <view class="item-card__body">
+    <image class="item-card__thumb" src="{{iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+    <view class="item-card__main">
+      <view class="item-card__header">
+        <view class="item-card__title-wrap">
+          <text class="item-card__name">{{item.name}}</text>
+          <text wx:if="{{item.isOpened}}" class="neutral-tag">开封</text>
+          <text wx:if="{{ownerTag}}" class="neutral-tag">{{ownerTag}}</text>
+        </view>
+        <expiry-badge
+          wx:if="{{item.status === 'active'}}"
+          remainingDays="{{remainingDays}}"
+          remindDaysBefore="{{item.remindDaysBefore === undefined || item.remindDaysBefore === null ? 1 : item.remindDaysBefore}}"
+        />
+        <text wx:else class="archive-tag archive-tag--{{item.status}} num">{{archiveText}}</text>
+      </view>
+
+      <view class="item-card__foot">
+        <view class="item-card__meta">
+          <text wx:if="{{showSpace && item.spaceName}}" class="meta-space">{{item.spaceName}}</text>
+          <text class="meta-loc">{{locationName}}</text>
+          <text class="meta-sep">·</text>
+          <text class="num">{{item.quantity}}{{item.unit}}</text>
+          <text class="meta-sep">·</text>
+          <text class="num">至 {{item.effectiveExpireDate}}</text>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

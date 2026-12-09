@@ -1,0 +1,9 @@
+{
+  "name": "userCenter",
+  "version": "1.0.0",
+  "description": "用户初始化、提醒配置与订阅消息配额管理",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,0 +1,25 @@
+<view wx:if="{{visible}}" class="privacy-mask" catchtap="noop" catchtouchmove="noop">
+  <view class="privacy-sheet">
+    <text class="privacy-title">鲜期管家隐私保护提示</text>
+    <text class="privacy-desc">
+      为提供条形码扫码录入、物品拍照存证、微信头像设置及邀请码复制功能，我们需要在对应操作时申请使用你的摄像头、相册或剪贴板权限。点击同意即表示你已阅读并同意
+      <text class="privacy-link" bindtap="onOpenContract">《鲜期管家小程序隐私保护指引》</text>
+      。
+    </text>
+    <view class="privacy-actions">
+      <view class="privacy-btn-cell">
+        <button class="btn-outline" bindtap="onDisagree">暂不同意</button>
+      </view>
+      <view class="privacy-btn-cell">
+        <button
+          id="fk-privacy-agree-btn"
+          class="btn-brand"
+          open-type="agreePrivacyAuthorization"
+          bindagreeprivacyauthorization="onAgree"
+        >
+          同意并继续
+        </button>
+      </view>
+    </view>
+  </view>
+</view>

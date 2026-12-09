@@ -1,0 +1,9 @@
+{
+  "name": "ocrDate",
+  "version": "1.0.0",
+  "description": "拍照识别包装上的生产日期 / 保质期（通用印刷体 OCR，只返回文字，日期由小程序端解析）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

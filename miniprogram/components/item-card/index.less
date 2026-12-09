@@ -1,0 +1,149 @@
+.item-card {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg-surface);
+  border: 1rpx solid var(--border-soft);
+  border-radius: 22rpx;
+  padding: 20rpx 22rpx;
+  margin-bottom: 14rpx;
+  box-shadow: var(--shadow-card);
+}
+
+/* 放在左滑行里时，由外层负责间距与圆角 */
+.item-card--flat {
+  margin-bottom: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.item-card__body {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+}
+
+.item-card__thumb {
+  width: 92rpx;
+  height: 92rpx;
+  border-radius: 18rpx;
+  flex-shrink: 0;
+}
+
+.item-card__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.item-card__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.item-card__name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.neutral-tag {
+  background-color: var(--bg-muted);
+  color: var(--ink-secondary);
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.item-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 10rpx;
+}
+
+.item-card__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  font-size: 24rpx;
+  color: var(--ink-muted);
+  min-width: 0;
+  flex: 1;
+}
+
+.meta-space {
+  background-color: var(--bg-muted);
+  color: var(--ink-secondary);
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  font-size: 24rpx;
+  font-weight: 500;
+}
+
+.meta-loc {
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.meta-sep {
+  color: var(--ink-muted);
+}
+
+.archive-tag {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.archive-tag--consumed {
+  background-color: var(--fresh-soft);
+  color: var(--ink-secondary);
+}
+
+.archive-tag--discarded {
+  background-color: var(--danger-soft);
+  color: var(--danger);
+}
+
+/* 左侧状态色条：列表模式下也能一眼区分过期 / 临期 */
+.item-card--expired::before,
+.item-card--expiring::before,
+.item-card--fresh::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 6rpx;
+}
+
+.item-card--expired::before {
+  background-color: var(--danger);
+}
+
+.item-card--expiring::before {
+  background-color: #f59e0b;
+}
+
+.item-card--fresh::before {
+  background-color: #34d399;
+}

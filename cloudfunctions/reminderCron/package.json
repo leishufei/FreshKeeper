@@ -1,0 +1,9 @@
+{
+  "name": "reminderCron",
+  "version": "1.0.0",
+  "description": "每小时整点执行的微信订阅消息临期汇总推送任务",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

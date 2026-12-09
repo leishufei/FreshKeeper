@@ -1,0 +1,841 @@
+<view class="page-container dash">
+  <!-- 首页头图：品牌浅绿渐变，和自定义导航栏连成一体 -->
+  <view class="dash-hero-bg" />
+
+  <!-- 自定义导航栏：空间切换放进导航栏，替代原来与它重复的「收纳格」标题 -->
+  <view class="nav-bar" style="height: {{navHeight}}px; padding-top: {{statusBarHeight}}px;">
+    <view class="nav-inner" style="height: {{navInnerHeight}}px; padding-right: {{capsuleSpace}}px;">
+      <view class="space-pill" hover-class="is-pressed" bindtap="onOpenSpaceModal">
+        <image class="space-pill__logo" src="/assets/illus/mascot.svg" mode="aspectFit" />
+        <text class="space-pill__name">{{spaceName}}</text>
+        <text class="space-pill__arrow">▾</text>
+      </view>
+    </view>
+  </view>
+  <view style="height: {{navHeight}}px;" />
+
+  <view class="top-bar">
+    <view class="search-entry top-search" hover-class="is-pressed" bindtap="onGoSearch">
+      <view class="icon-search" />
+      <text>搜索物品</text>
+    </view>
+    <view class="top-add-btn" hover-class="is-pressed" bindtap="onOpenAddMenu">
+      <text class="top-add-btn__plus">+</text>
+      <text>录入</text>
+    </view>
+  </view>
+
+  <!-- 鲜度总览：分段条 + 一句状态文案 + 三色计数（点计数可筛选） -->
+  <view class="overview-card">
+    <view class="overview-head">
+      <text class="overview-title">鲜度总览</text>
+      <text class="overview-total num">{{loaded ? '共 ' + totalCount + ' 件' : ''}}</text>
+    </view>
+    <view class="fresh-bar">
+      <block wx:if="{{loaded && totalCount > 0}}">
+        <view wx:if="{{expiredCount > 0}}" class="fresh-bar__seg fresh-bar__seg--expired" style="flex: {{expiredCount}};" />
+        <view wx:if="{{expiringCount > 0}}" class="fresh-bar__seg fresh-bar__seg--expiring" style="flex: {{expiringCount}};" />
+        <view wx:if="{{freshCount > 0}}" class="fresh-bar__seg fresh-bar__seg--fresh" style="flex: {{freshCount}};" />
+      </block>
+      <view wx:else class="fresh-bar__seg fresh-bar__seg--empty" style="flex: 1;" />
+    </view>
+    <view wx:if="{{loaded && overviewMsg}}" class="overview-msg-row">
+      <image wx:if="{{overviewTone === 'fresh'}}" class="overview-mascot" src="/assets/illus/mascot.svg" mode="aspectFit" />
+      <text class="overview-msg overview-msg--{{overviewTone}}">{{overviewMsg}}</text>
+    </view>
+
+    <view class="status-row">
+      <view
+        class="status-chip status-chip--expired {{statusFilter === 'expired' ? 'status-chip--on' : ''}}"
+        data-status="expired"
+        hover-class="is-pressed"
+        bindtap="onTapStatusPill"
+      >
+        <view class="status-label"><view class="status-dot status-dot--expired" />已过期</view>
+        <text class="stat-num status-num {{loaded && expiredCount > 0 ? 'status-num--danger' : ''}}">{{loaded ? shownExpired : '–'}}</text>
+      </view>
+      <view
+        class="status-chip status-chip--expiring {{statusFilter === 'expiring' ? 'status-chip--on' : ''}}"
+        data-status="expiring"
+        hover-class="is-pressed"
+        bindtap="onTapStatusPill"
+      >
+        <view class="status-label"><view class="status-dot status-dot--expiring" />临期</view>
+        <text class="stat-num status-num {{loaded && expiringCount > 0 ? 'status-num--warn' : ''}}">{{loaded ? shownExpiring : '–'}}</text>
+      </view>
+      <view
+        class="status-chip status-chip--fresh {{statusFilter === 'fresh' ? 'status-chip--on' : ''}}"
+        data-status="fresh"
+        hover-class="is-pressed"
+        bindtap="onTapStatusPill"
+      >
+        <view class="status-label"><view class="status-dot status-dot--fresh" />新鲜</view>
+        <text class="stat-num status-num {{loaded && freshCount > 0 ? 'status-num--fresh' : ''}}">{{loaded ? shownFresh : '–'}}</text>
+      </view>
+    </view>
+
+    <block wx:if="{{statusFilter === 'all' && urgentItems.length > 0}}">
+      <view class="urgent-head">
+        <text class="urgent-title num">今天要处理 {{todayCount}} 件</text>
+        <view class="pill-btn pill-btn--sm pill-btn--brand" hover-class="is-pressed" bindtap="onOpenTodaySheet">批量处理</view>
+      </view>
+      <view wx:if="{{eatFirstText}}" class="eat-first" hover-class="is-pressed" bindtap="onOpenTodaySheet">
+        <text class="eat-first__tag">临期先吃</text>
+        <text class="eat-first__names">{{eatFirstText}}</text>
+      </view>
+      <scroll-view scroll-x class="urgent-scroll" enhanced show-scrollbar="{{false}}">
+        <view
+          wx:for="{{urgentItems}}"
+          wx:key="_id"
+          class="urgent-chip urgent-chip--{{item.healthStatus}}"
+          data-id="{{item._id}}"
+          hover-class="is-pressed"
+          bindtap="onTapUrgentItem"
+        >
+          <image class="urgent-chip__img" src="{{item.iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+          <view class="urgent-chip__info">
+            <text class="urgent-chip__name">{{item.name}}</text>
+            <text class="urgent-chip__badge num">{{item.badgeText}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </block>
+  </view>
+
+  <!-- 筛选中提示条：明确告诉用户「当前只显示了部分」，并提供一键清除 -->
+  <view wx:if="{{statusFilter !== 'all'}}" class="filter-hint">
+    <text class="filter-hint__text">仅显示「{{statusFilter === 'expired' ? '已过期' : statusFilter === 'expiring' ? '临期' : '新鲜'}}」物品</text>
+    <view class="filter-hint__clear" data-status="all" hover-class="is-pressed" bindtap="onTapStatusPill">显示全部</view>
+  </view>
+
+  <!-- 仅当提醒次数偏低（<= 2）时展示清晰低额条 -->
+  <view wx:if="{{loaded && subscribeQuota <= 2}}" class="quota-bar">
+    <text class="quota-bar__text num">微信提醒仅剩 {{subscribeQuota}} 次，用完后收不到临期提醒</text>
+    <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onRenewSubscribe">补充</view>
+  </view>
+
+  <!-- 备份提醒：本地模式、超过 30 件且 30 天没备份 -->
+  <view wx:if="{{loaded && backupHint}}" class="quota-bar backup-bar">
+    <text class="quota-bar__text num">{{backupHint}}</text>
+    <view class="backup-bar__actions">
+      <text class="backup-bar__later" hover-class="is-pressed" bindtap="onSnoozeBackup">稍后</text>
+      <view class="pill-btn pill-btn--sm pill-btn--brand" hover-class="is-pressed" bindtap="onGoBackup">去备份</view>
+    </view>
+  </view>
+
+  <!-- 吸顶栏：分区 / 到期 两种视角；分区视角下是收纳区锚点，点击滚动到对应区 -->
+  <view class="zone-bar" style="top: {{navHeight}}px;">
+    <view class="view-switch">
+      <view
+        class="view-switch__opt {{viewMode === 'zone' ? 'view-switch__opt--on' : ''}}"
+        data-mode="zone"
+        bindtap="onSwitchViewMode"
+      >分区</view>
+      <view
+        class="view-switch__opt {{viewMode === 'expiry' ? 'view-switch__opt--on' : ''}}"
+        data-mode="expiry"
+        bindtap="onSwitchViewMode"
+      >到期</view>
+    </view>
+    <scroll-view
+      wx:if="{{viewMode === 'zone'}}"
+      scroll-x
+      class="zone-scroll"
+      enhanced
+      show-scrollbar="{{false}}"
+      scroll-into-view="{{zoneScrollIntoView}}"
+      scroll-with-animation
+    >
+      <view
+        wx:for="{{zoneAnchors}}"
+        wx:key="id"
+        id="zc-{{item.id}}"
+        class="zone-chip {{activeZoneId === item.id ? 'zone-chip--on' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onJumpZone"
+      >
+        <view class="zone-chip__dot zone-dot--{{item.tone}}" />
+        <text>{{item.name}}</text>
+        <text wx:if="{{item.count > 0}}" class="zone-chip__count num">{{item.count}}</text>
+      </view>
+    </scroll-view>
+    <text wx:else class="zone-bar__hint">按到期先后排列 · 左滑快捷处理</text>
+    <view
+      wx:if="{{spaceType === 'shared'}}"
+      class="mine-toggle {{onlyMine ? 'mine-toggle--on' : ''}}"
+      hover-class="is-pressed"
+      bindtap="onToggleOnlyMine"
+    >
+      只看我的
+    </view>
+  </view>
+
+  <!-- 首次加载骨架屏：避免「–」与空白闪烁 -->
+  <view wx:if="{{!loaded}}" class="tray-card">
+    <view class="skeleton-block skel-title" />
+    <view class="sticker-grid">
+      <view class="skeleton-block skel-sticker" />
+      <view class="skeleton-block skel-sticker" />
+      <view class="skeleton-block skel-sticker" />
+    </view>
+  </view>
+
+  <!-- 到期视角：按剩余天数分组的列表，行可左滑「用完 / 丢弃」 -->
+  <block wx:if="{{loaded && viewMode === 'expiry'}}">
+    <block wx:if="{{expiryGroups.length > 0}}">
+      <view wx:for="{{expiryGroups}}" wx:for-item="group" wx:for-index="groupIndex" wx:key="key" class="exp-group">
+        <view class="exp-group__head">
+          <view class="status-dot status-dot--{{group.tone}}" />
+          <text class="exp-group__title">{{group.title}}</text>
+          <text class="exp-group__count num">{{group.items.length}} 件</text>
+        </view>
+        <view class="exp-card">
+          <fk-swipe-row
+            wx:for="{{group.items}}"
+            wx:for-item="row"
+            wx:for-index="rowIndex"
+            wx:key="_id"
+            rowId="{{row._id}}"
+            hint="{{swipeHint && groupIndex === 0 && rowIndex === 0}}"
+            bind:action="onSwipeAction"
+            bind:tapcontent="onTapExpiryRow"
+          >
+            <view class="exp-row {{leavingId === row._id ? 'pop-out' : ''}}">
+              <image class="exp-row__img" src="{{row.iconPath}}" mode="{{row.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+              <view class="exp-row__info">
+                <text class="exp-row__name">{{row.name}}</text>
+                <text class="exp-row__meta num">{{row.locationName}} · {{row.quantity}}{{row.unit}}{{row.isOpened ? ' · 已开封' : ''}}</text>
+              </view>
+              <view class="exp-row__right">
+                <text class="exp-badge exp-badge--{{row.health}} num">{{row.badgeText}}</text>
+                <text class="exp-row__date num">{{row.effectiveExpireDate}}</text>
+              </view>
+            </view>
+          </fk-swipe-row>
+        </view>
+      </view>
+      <view class="history-entry-wrap">
+        <view class="text-link" hover-class="is-pressed" bindtap="onGoHistory">查看已用完 / 已丢弃记录 ›</view>
+      </view>
+    </block>
+    <view wx:else class="empty-state">
+      <image class="empty-state__illus" src="/assets/illus/empty-fridge.svg" mode="aspectFit" />
+      <text class="empty-state__title">{{statusFilter === 'all' ? '还没有在库物品' : '没有符合条件的物品'}}</text>
+      <view class="empty-state__actions">
+        <view wx:if="{{statusFilter !== 'all'}}" class="pill-btn" data-status="all" hover-class="is-pressed" bindtap="onTapStatusPill">显示全部</view>
+        <view wx:else class="pill-btn pill-btn--brand" hover-class="is-pressed" bindtap="onGoAddFull">+ 录入第一件</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 分区视角：收纳格列表，有物品展开贴纸格；空托盘折为紧凑单行 -->
+  <block wx:elif="{{viewMode === 'zone' && trayViews.length > 0}}">
+    <block wx:for="{{trayViews}}" wx:key="id">
+      <view
+        wx:if="{{statusFilter === 'all' && item.totalCount === 0 && !item.isOrphan}}"
+        id="tray-{{item.id}}"
+        data-zone="{{item.id}}"
+        class="tray-anchor tray-empty-row {{introAnim ? 'fade-up' : ''}}"
+        style="{{introAnim ? 'animation-delay: ' + index * 50 + 'ms;' : ''}}"
+      >
+        <view class="tray-title-wrap">
+          <view class="zone-icon zone-icon--sm zone-icon--{{item.tone}}">
+            <image class="zone-icon__img" src="{{item.zoneIcon}}" mode="aspectFit" />
+          </view>
+          <text class="tray-title">{{item.name}}</text>
+          <text class="tray-empty-tag">空</text>
+        </view>
+        <view
+          class="pill-btn pill-btn--sm"
+          data-id="{{item.id}}"
+          hover-class="is-pressed"
+          bindtap="onTapPutInTray"
+        >
+          + 放入
+        </view>
+      </view>
+
+      <view
+        wx:else
+        id="tray-{{item.id}}"
+        data-zone="{{item.id}}"
+        class="tray-anchor tray-card tray-card--{{item.tone}} {{item.compact ? 'tray-card--compact' : ''}} {{introAnim ? 'fade-up' : ''}}"
+        style="{{introAnim ? 'animation-delay: ' + index * 50 + 'ms;' : ''}}"
+      >
+        <view class="tray-head">
+          <view class="tray-title-wrap">
+            <view class="zone-icon zone-icon--{{item.tone}}">
+              <image class="zone-icon__img" src="{{item.zoneIcon}}" mode="aspectFit" />
+            </view>
+            <view class="tray-title-col">
+              <text class="tray-title">{{item.name}}</text>
+              <text wx:if="{{item.subtitle}}" class="tray-sub">{{item.subtitle}}</text>
+            </view>
+          </view>
+          <view class="tray-head-right">
+            <text class="tray-count num">{{item.totalCount}} 件</text>
+            <view
+              wx:if="{{item.hasOverflow}}"
+              class="pill-btn pill-btn--sm"
+              data-id="{{item.id}}"
+              hover-class="is-pressed"
+              bindtap="onToggleTrayExpand"
+            >
+              {{item.expanded ? '收起' : '还有 ' + (item.totalCount - 5) + ' 件'}}
+            </view>
+            <view
+              wx:if="{{!item.isOrphan}}"
+              class="tray-add"
+              data-id="{{item.id}}"
+              hover-class="is-pressed"
+              bindtap="onTapPutInTray"
+              aria-role="button"
+              aria-label="放入{{item.name}}"
+            >+</view>
+          </view>
+        </view>
+
+        <view class="sticker-grid {{item.compact ? 'sticker-grid--row' : ''}}">
+          <item-sticker
+            wx:for="{{item.visibleItems}}"
+            wx:for-item="sticker"
+            wx:key="_id"
+            layout="{{item.compact ? 'row' : 'tile'}}"
+            item="{{sticker}}"
+            selected="{{selectedStickerId === sticker._id}}"
+            leaving="{{leavingId === sticker._id}}"
+            showOwner="{{spaceType === 'shared'}}"
+            currentOpenid="{{currentOpenid}}"
+            bind:tapsticker="onTapSticker"
+          />
+        </view>
+      </view>
+    </block>
+
+    <view class="history-entry-wrap">
+      <view class="text-link" hover-class="is-pressed" bindtap="onGoHistory">查看已用完 / 已丢弃记录 ›</view>
+    </view>
+  </block>
+  <view wx:elif="{{loaded}}" class="empty-state">
+    <block wx:if="{{statusFilter !== 'all'}}">
+      <image class="empty-state__illus" src="/assets/illus/empty-search.svg" mode="aspectFit" />
+      <text class="empty-state__title">没有{{statusFilter === 'expired' ? '已过期' : statusFilter === 'expiring' ? '临期' : '新鲜'}}的物品</text>
+      <view class="empty-state__actions">
+        <view class="pill-btn" data-status="all" hover-class="is-pressed" bindtap="onTapStatusPill">显示全部</view>
+      </view>
+    </block>
+    <block wx:else>
+      <image class="empty-state__illus" src="/assets/illus/empty-fridge.svg" mode="aspectFit" />
+      <text class="empty-state__title">收纳格还是空的</text>
+      <text class="empty-state__desc">把冰箱、药箱里的东西录进来，临期前会提醒你</text>
+      <view class="empty-state__actions">
+        <view class="pill-btn" hover-class="is-pressed" bindtap="onOpenBatchModal">买菜速录</view>
+        <view class="pill-btn pill-btn--brand" hover-class="is-pressed" bindtap="onGoAddFull">+ 录入第一件</view>
+      </view>
+    </block>
+  </view>
+
+  <!-- 撤销条：已用完/丢弃后浮现 8 秒，手指按住时暂停 -->
+  <view
+    wx:if="{{undoBar}}"
+    class="undo-bar"
+    bindtouchstart="onUndoTouchStart"
+    bindtouchend="onUndoTouchEnd"
+    bindtouchcancel="onUndoTouchEnd"
+  >
+    <text class="undo-bar__text">{{undoBar.text}}</text>
+    <view class="undo-bar__actions">
+      <text
+        wx:if="{{undoBar.canAddShop}}"
+        class="undo-bar__btn"
+        hover-class="is-pressed"
+        bindtap="onUndoAddShop"
+      >加入待购</text>
+      <text class="undo-bar__btn" hover-class="is-pressed" bindtap="onUndo">撤销</text>
+    </view>
+  </view>
+
+  <!-- Sheet 1: 切换空间 & 新建空间 -->
+  <fk-sheet
+    show="{{showSpaceModal}}"
+    title="切换空间"
+    hasFooter="{{true}}"
+    bind:close="onCloseSpaceModal"
+  >
+    <view class="space-list">
+      <view
+        wx:for="{{spaceSummaries}}"
+        wx:key="spaceId"
+        class="space-row {{item.space._id === spaceId ? 'space-row--active' : ''}}"
+        data-id="{{item.space._id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectSpace"
+      >
+        <view class="space-row__left">
+          <text class="space-row__name">{{item.space.name}}</text>
+          <text class="space-row__meta num">{{item.itemCount}} 件在库 · {{item.space.locations.length}} 个收纳格</text>
+        </view>
+        <view class="space-row__right">
+          <text wx:if="{{item.urgentCount > 0}}" class="urgent-pill num">{{item.urgentCount}} 急</text>
+          <text wx:if="{{item.space._id === spaceId}}" class="current-tag">当前</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="search-all-wrap">
+      <view class="pill-btn" hover-class="is-pressed" bindtap="onGoSearchAll">在全部空间中查找</view>
+    </view>
+
+    <view class="sheet-divider" />
+    <text class="sheet-sub-title">新建独立空间（家里 / 公司冰箱 / 车内）</text>
+    <input
+      class="sheet-input"
+      placeholder="起个名字，如：9F茶水间冰箱、车载备品"
+      value="{{newSpaceName}}"
+      cursor-spacing="120"
+      bindinput="onNewSpaceNameInput"
+    />
+    <scroll-view scroll-x class="tpl-scroll">
+      <view
+        wx:for="{{spaceTemplates}}"
+        wx:key="id"
+        class="tpl-chip {{newSpaceTemplateId === item.id ? 'tpl-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectSpaceTemplate"
+      >
+        {{item.name}}
+      </view>
+    </scroll-view>
+
+    <view slot="footer" class="btn-row">
+      <button class="btn-outline" bindtap="onGoFamilyManage">管理与邀请</button>
+      <button class="btn-brand" loading="{{actionBusy}}" bindtap="onCreateQuickSpace">创建并进入</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 2: 点击格子「+ 放入」的 3 秒速录抽屉 -->
+  <fk-sheet
+    show="{{showQuickAddModal}}"
+    title="{{'放入「' + quickTargetLocationName + '」'}}"
+    subtitle="选预设或输入名称，点选保质期即可"
+    hasFooter="{{true}}"
+    bind:close="onCloseQuickAdd"
+  >
+    <view
+      slot="header-extra"
+      class="pill-btn pill-btn--sm pill-btn--brand"
+      hover-class="is-pressed"
+      bindtap="onQuickScan"
+    >
+      扫码
+    </view>
+
+    <scroll-view scroll-x class="preset-scroll">
+      <view
+        wx:for="{{quickPresets}}"
+        wx:key="id"
+        class="quick-preset {{quickName === item.name ? 'quick-preset--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectQuickPreset"
+      >
+        <text>{{item.name}}</text>
+        <text class="quick-preset__days num">{{item.shelfLifeDays}}天</text>
+      </view>
+    </scroll-view>
+
+    <input
+      class="sheet-input"
+      placeholder="物品名称（如：冰美式、三明治、酸奶）"
+      value="{{quickName}}"
+      cursor-spacing="120"
+      bindinput="onQuickNameInput"
+    />
+
+    <view class="quick-row">
+      <text class="quick-label">数量与单位</text>
+      <view class="qty-unit-wrap">
+        <view class="stepper">
+          <view class="step-btn" hover-class="is-pressed" bindtap="onDecQuickQty">−</view>
+          <text class="step-val num">{{quickQty}}</text>
+          <view class="step-btn" hover-class="is-pressed" bindtap="onIncQuickQty">+</view>
+        </view>
+        <picker mode="selector" range="{{units}}" value="{{quickUnitIndex}}" bindchange="onQuickUnitChange">
+          <view class="unit-pill">{{units[quickUnitIndex]}} ▾</view>
+        </picker>
+      </view>
+    </view>
+
+    <view wx:if="{{spaceType === 'shared'}}" class="quick-row">
+      <text class="quick-label">物品归属</text>
+      <view class="owner-switch">
+        <view
+          class="owner-opt {{quickOwnership === 'personal' ? 'owner-opt--active' : ''}}"
+          data-val="personal"
+          hover-class="is-pressed"
+          bindtap="onSelectQuickOwnership"
+        >
+          我的
+        </view>
+        <view
+          class="owner-opt {{quickOwnership === 'public' ? 'owner-opt--active' : ''}}"
+          data-val="public"
+          hover-class="is-pressed"
+          bindtap="onSelectQuickOwnership"
+        >
+          公用
+        </view>
+      </view>
+    </view>
+
+    <text class="quick-label">快捷保质期</text>
+    <view class="duration-grid">
+      <view
+        wx:for="{{quickDurationOptions}}"
+        wx:key="days"
+        class="duration-pill {{quickActiveDays === item.days ? 'duration-pill--active' : ''}}"
+        data-days="{{item.days}}"
+        hover-class="is-pressed"
+        bindtap="onSelectQuickDuration"
+      >
+        {{item.label}}
+      </view>
+    </view>
+    <text class="quick-expire-preview num">到期日 {{quickExpirePreview}}（{{quickActiveDays}} 天后）</text>
+
+    <view slot="footer" class="btn-row">
+      <button class="btn-outline" bindtap="onGoFullEditorFromQuick">完整编辑</button>
+      <button class="btn-brand" loading="{{quickSaving}}" disabled="{{!quickName}}" bindtap="onConfirmQuickAdd">放进「{{quickTargetLocationName}}」</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 3: 物品贴纸快捷操作抽屉 -->
+  <fk-sheet
+    show="{{actionItem ? true : false}}"
+    title="物品操作"
+    hasFooter="{{true}}"
+    bind:close="onCloseActionSheet"
+  >
+    <block wx:if="{{actionItem}}">
+      <view class="action-hero">
+        <image
+          class="action-hero__img"
+          src="{{actionItem.iconPath}}"
+          mode="{{actionItem.imageFileId ? 'aspectFill' : 'aspectFit'}}"
+        />
+        <view class="action-hero__info">
+          <text class="action-hero__name">{{actionItem.name}}</text>
+          <view class="action-hero__sub">
+            <expiry-badge
+              remainingDays="{{actionItem.remainingDays}}"
+              remindDaysBefore="{{actionItem.remindDaysBefore === undefined || actionItem.remindDaysBefore === null ? 1 : actionItem.remindDaysBefore}}"
+            />
+            <text class="action-hero__meta num">{{actionItem.locationName}}{{actionItem.ownerLabel ? ' · ' + actionItem.ownerLabel : ''}} · {{actionItem.quantity}}{{actionItem.unit}} · 至 {{actionItem.effectiveExpireDate}}</text>
+          </view>
+        </view>
+      </view>
+
+      <button class="btn-brand" loading="{{actionBusy}}" bindtap="onActionConsume">已用完</button>
+
+      <view class="action-check-wrap">
+        <view class="check-toggle" hover-class="is-pressed" bindtap="onToggleActionAddShop">
+          <view class="check-toggle__box {{actionAddShop ? 'check-toggle__box--on' : ''}}">
+            {{actionAddShop ? '✓' : ''}}
+          </view>
+          <text>同时加入待购清单</text>
+        </view>
+      </view>
+
+      <view class="act-grid">
+        <view
+          wx:if="{{actionItem.quantity > 1}}"
+          class="act-cell"
+          hover-class="is-pressed"
+          bindtap="onActionDecrement"
+        >
+          <text class="act-cell__title">用掉 1{{actionItem.unit}}</text>
+          <text class="act-cell__sub num">剩 {{actionItem.quantity - 1}}{{actionItem.unit}}</text>
+        </view>
+        <view
+          wx:if="{{!actionItem.isOpened}}"
+          class="act-cell {{actionPanel === 'open' ? 'act-cell--active' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onOpenActionOpenPanel"
+        >
+          <text class="act-cell__title">开封</text>
+          <text class="act-cell__sub">重算到期日</text>
+        </view>
+        <view
+          wx:else
+          class="act-cell"
+          hover-class="is-pressed"
+          bindtap="onActionCancelOpened"
+        >
+          <text class="act-cell__title">取消开封</text>
+          <text class="act-cell__sub">恢复原到期日</text>
+        </view>
+        <view
+          wx:if="{{actionItem.canFreeze}}"
+          class="act-cell"
+          hover-class="is-pressed"
+          bindtap="onActionFreeze"
+        >
+          <text class="act-cell__title">转冷冻</text>
+          <text class="act-cell__sub num">延长 {{actionItem.freezerExtendDays}} 天</text>
+        </view>
+        <view
+          class="act-cell {{actionPanel === 'move' ? 'act-cell--active' : ''}}"
+          hover-class="is-pressed"
+          bindtap="onOpenActionMovePanel"
+        >
+          <text class="act-cell__title">换位置</text>
+          <text class="act-cell__sub">{{actionItem.locationName}}</text>
+        </view>
+      </view>
+
+      <!-- 二级展开面板：开封重算 -->
+      <view wx:if="{{actionPanel === 'open' && !actionItem.isOpened}}" class="sub-panel">
+        <view class="open-days-row">
+          <text class="open-days-label">开封后几天内用完</text>
+          <view class="open-days-right">
+            <input
+              class="open-days-input num"
+              type="number"
+              value="{{actionOpenedDaysText}}"
+              cursor-spacing="120"
+              bindinput="onActionOpenedDaysInput"
+              bindblur="onActionOpenedDaysBlur"
+            />
+            <text class="open-days-unit">天</text>
+          </view>
+        </view>
+        <text class="open-preview num">
+          开封后到期：{{actionOpenPreview}}{{actionOpenPreview === actionItem.expireDate ? '（包装到期日更早，到期日不变）' : ''}}
+        </text>
+        <button class="btn-brand" loading="{{actionBusy}}" bindtap="onActionConfirmOpened">
+          确认今日开封
+        </button>
+      </view>
+
+      <!-- 二级展开面板：更换收纳格 -->
+      <view wx:if="{{actionPanel === 'move'}}" class="sub-panel">
+        <scroll-view scroll-x class="move-scroll move-scroll--compact">
+          <view
+            wx:for="{{locations}}"
+            wx:key="id"
+            class="move-pill {{item.id === actionItem.locationId ? 'move-pill--current' : ''}}"
+            data-id="{{item.id}}"
+            hover-class="is-pressed"
+            bindtap="onActionMoveLocation"
+          >
+            {{item.name}}
+          </view>
+        </scroll-view>
+      </view>
+    </block>
+
+    <view slot="footer" wx:if="{{actionItem}}" class="btn-row">
+      <button class="btn-danger-outline" loading="{{actionBusy}}" bindtap="onActionDiscard">过期丢弃</button>
+      <button class="btn-outline" bindtap="onActionGoDetail">详情与编辑</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 4: 买菜速录 -->
+  <fk-sheet
+    show="{{showBatchModal}}"
+    title="买菜速录"
+    subtitle="勾选今天买的东西，调好数量一键放入"
+    hasFooter="{{true}}"
+    bind:close="onCloseBatchModal"
+  >
+    <view wx:if="{{spaceType === 'shared'}}" class="quick-row batch-owner-row">
+      <text class="quick-label">物品归属</text>
+      <view class="owner-switch">
+        <view
+          class="owner-opt {{batchOwnership === 'personal' ? 'owner-opt--active' : ''}}"
+          data-val="personal"
+          hover-class="is-pressed"
+          bindtap="onSelectBatchOwnership"
+        >
+          我的
+        </view>
+        <view
+          class="owner-opt {{batchOwnership === 'public' ? 'owner-opt--active' : ''}}"
+          data-val="public"
+          hover-class="is-pressed"
+          bindtap="onSelectBatchOwnership"
+        >
+          公用
+        </view>
+      </view>
+    </view>
+
+    <view class="quick-text">
+      <input
+        class="sheet-input quick-text__input"
+        placeholder="一句话录入：牛奶2盒 鸡蛋一打 西兰花"
+        value="{{batchQuickText}}"
+        confirm-type="done"
+        cursor-spacing="120"
+        bindinput="onBatchQuickInput"
+        bindconfirm="onParseBatchQuick"
+      />
+      <view class="pill-btn pill-btn--brand quick-text__btn" hover-class="is-pressed" bindtap="onParseBatchQuick">识别</view>
+    </view>
+    <view wx:if="{{batchParsed.length > 0}}" class="parsed-list">
+      <view wx:for="{{batchParsed}}" wx:key="key" class="parsed-row">
+        <image class="parsed-row__img" src="{{'/assets/icons/' + item.iconKey + '.svg'}}" mode="aspectFit" />
+        <view class="parsed-row__info">
+          <text class="parsed-row__name">{{item.name}} × {{item.quantity}}{{item.unit}}</text>
+          <text class="parsed-row__meta num">{{item.shelfLifeDays}} 天 · {{item.locationName}}</text>
+        </view>
+        <view class="parsed-row__del" data-key="{{item.key}}" hover-class="is-pressed" bindtap="onRemoveParsed" aria-role="button" aria-label="移除{{item.name}}">×</view>
+      </view>
+    </view>
+
+    <view class="batch-tabs">
+      <view
+        class="batch-tab {{batchTab === 'recommended' ? 'batch-tab--active' : ''}}"
+        data-tab="recommended"
+        hover-class="is-pressed"
+        bindtap="onSwitchBatchTab"
+      >
+        场景推荐
+      </view>
+      <view
+        class="batch-tab {{batchTab === 'all' ? 'batch-tab--active' : ''}}"
+        data-tab="all"
+        hover-class="is-pressed"
+        bindtap="onSwitchBatchTab"
+      >
+        全部词典 ({{batchTotalCount}})
+      </view>
+    </view>
+
+    <view class="batch-grid">
+      <view
+        wx:for="{{batchPresets}}"
+        wx:key="id"
+        class="batch-chip {{selectedPresetMap[item.id] ? 'batch-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onToggleBatchPreset"
+      >
+        <view class="batch-name-row">
+          <text class="batch-name">{{item.name}}</text>
+          <text wx:if="{{selectedPresetMap[item.id]}}" class="batch-check">✓</text>
+        </view>
+        <text class="batch-days num">{{item.shelfLifeDays}}天 · {{item.targetLocationName}}</text>
+        <view wx:if="{{selectedPresetMap[item.id]}}" class="batch-qty-bar" catchtap="noop">
+          <view
+            class="batch-qty-btn"
+            data-id="{{item.id}}"
+            data-delta="-1"
+            hover-class="is-pressed"
+            hover-stop-propagation
+            catchtap="onAdjustBatchQty"
+          >−</view>
+          <text class="batch-qty-val num">{{batchQtyMap[item.id] || 1}}{{item.defaultUnit}}</text>
+          <view
+            class="batch-qty-btn"
+            data-id="{{item.id}}"
+            data-delta="1"
+            hover-class="is-pressed"
+            hover-stop-propagation
+            catchtap="onAdjustBatchQty"
+          >+</view>
+        </view>
+      </view>
+    </view>
+
+    <view slot="footer">
+      <button
+        class="btn-brand"
+        disabled="{{selectedPresetIds.length + batchParsed.length === 0}}"
+        loading="{{batchSaving}}"
+        bindtap="onConfirmBatchAdd"
+      >
+        一键放入收纳格 ({{selectedPresetIds.length + batchParsed.length}})
+      </button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 5: 今天要处理（订阅提醒点进来直接打开） -->
+  <fk-sheet
+    show="{{showTodaySheet}}"
+    title="{{'今天要处理 ' + todayRows.length + ' 件'}}"
+    subtitle="默认全选，去掉不想处理的再点下面的按钮"
+    hasFooter="{{true}}"
+    bind:close="onCloseTodaySheet"
+  >
+    <view slot="header-extra" class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onToggleTodayAll">
+      {{todaySelectedCount === todayRows.length ? '全不选' : '全选'}}
+    </view>
+    <view class="today-list">
+      <view
+        wx:for="{{todayRows}}"
+        wx:key="_id"
+        class="today-row"
+        data-id="{{item._id}}"
+        hover-class="is-pressed"
+        bindtap="onToggleTodayRow"
+      >
+        <view class="check-circle {{todaySelectedMap[item._id] ? 'check-circle--on' : ''}}">{{todaySelectedMap[item._id] ? '✓' : ''}}</view>
+        <image class="today-row__img" src="{{item.iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
+        <view class="today-row__info">
+          <text class="today-row__name">{{item.name}}</text>
+          <text class="today-row__meta">{{item.locationName}}{{item.canFreeze ? ' · 可冷冻' : ''}}</text>
+        </view>
+        <text class="exp-badge exp-badge--{{item.health}} num">{{item.badgeText}}</text>
+      </view>
+    </view>
+    <view slot="footer" class="btn-row">
+      <button class="btn-danger-outline" data-action="discard" disabled="{{todaySelectedCount === 0}}" bindtap="onTodayBatch">丢弃</button>
+      <button
+        wx:if="{{todayCanFreezeCount > 0}}"
+        class="btn-outline"
+        data-action="freeze"
+        bindtap="onTodayBatch"
+      >转冷冻</button>
+      <button class="btn-brand" data-action="consume" loading="{{todayBusy}}" disabled="{{todaySelectedCount === 0}}" bindtap="onTodayBatch">用完 {{todaySelectedCount}} 件</button>
+    </view>
+  </fk-sheet>
+
+  <!-- 新手引导：第一次打开 -->
+  <fk-sheet show="{{showGuide}}" title="欢迎使用鲜期管家" hasFooter="{{true}}" bind:close="finishGuide">
+    <view class="guide">
+      <image class="guide__illus" src="/assets/illus/mascot.svg" mode="aspectFit" />
+      <view class="guide-step">
+        <text class="guide-step__no num">1</text>
+        <view class="guide-step__body">
+          <text class="guide-step__title">放进去</text>
+          <text class="guide-step__desc">点收纳区右上角「+」，或用「买菜速录」一句话录入多件</text>
+        </view>
+      </view>
+      <view class="guide-step">
+        <text class="guide-step__no num">2</text>
+        <view class="guide-step__body">
+          <text class="guide-step__title">到期前提醒</text>
+          <text class="guide-step__desc">临期会通过微信服务通知提醒你，点进来就是「今天要处理」</text>
+        </view>
+      </view>
+      <view class="guide-step">
+        <text class="guide-step__no num">3</text>
+        <view class="guide-step__body">
+          <text class="guide-step__title">用完点一下</text>
+          <text class="guide-step__desc">点物品标记用完或丢弃，常备品用完会自动加入待购</text>
+        </view>
+      </view>
+      <text wx:if="{{guideHasSample}}" class="guide__note">现在看到的是示例数据，可以先随便点点</text>
+    </view>
+    <view slot="footer" class="btn-row">
+      <button wx:if="{{guideHasSample}}" class="btn-outline" bindtap="onGuideClearSample">清空示例</button>
+      <button wx:if="{{guideHasSample}}" class="btn-brand" bindtap="onGuideKeepSample">先看看示例</button>
+      <button wx:else class="btn-brand" bindtap="onGuideStartAdd">录入第一件</button>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

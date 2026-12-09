@@ -1,0 +1,144 @@
+.sticker {
+  height: 100%;
+  background-color: var(--bg-surface);
+  border-radius: 22rpx;
+  padding: 14rpx 12rpx 16rpx;
+  border: 1rpx solid var(--border-soft);
+  box-shadow: 0 2rpx 8rpx rgba(17, 24, 39, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  position: relative;
+}
+
+/* 健康度直接体现在贴纸底色上：扫一眼收纳格就能定位要处理的物品（对标看板类产品的「状态色块」） */
+.sticker--expired {
+  background-color: var(--danger-soft);
+  border-color: var(--danger-border);
+}
+
+.sticker--expiring {
+  background-color: var(--warn-soft);
+  border-color: var(--warn-border);
+}
+
+.sticker--selected {
+  border-color: var(--sel-border);
+  box-shadow: 0 0 0 4rpx rgba(16, 185, 129, 0.18);
+}
+
+.sticker__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6rpx;
+  min-height: 30rpx;
+}
+
+.sticker__open {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background-color: var(--bg-surface);
+  border: 1rpx solid var(--border-soft);
+  padding: 2rpx 8rpx;
+  border-radius: 8rpx;
+}
+
+.sticker__badge {
+  font-size: 22rpx;
+  white-space: nowrap;
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 999rpx;
+  line-height: 1.3;
+}
+
+.sticker__badge--expired {
+  background-color: var(--danger);
+  color: #ffffff;
+}
+
+.sticker__badge--expiring {
+  background-color: var(--warn);
+  color: #ffffff;
+}
+
+.sticker__badge--fresh {
+  background-color: var(--fresh-soft);
+  color: var(--fresh);
+}
+
+.sticker__img {
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 24rpx;
+  margin: 0 0 8rpx;
+}
+
+.sticker__name {
+  width: 100%;
+  text-align: center;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sticker__meta {
+  width: 100%;
+  text-align: center;
+  font-size: 24rpx;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  margin-top: 2rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 横向紧凑行：图标在左，名称 + 状态在右 */
+.sticker--row {
+  flex-direction: row;
+  align-items: center;
+  gap: 14rpx;
+  padding: 12rpx 14rpx 12rpx 12rpx;
+  min-height: 104rpx;
+}
+
+.sticker__img--row {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 18rpx;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.sticker__col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.sticker__name--row {
+  text-align: left;
+}
+
+.sticker__row-meta {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  min-width: 0;
+}
+
+.sticker__meta--row {
+  width: auto;
+  text-align: left;
+  margin-top: 0;
+}

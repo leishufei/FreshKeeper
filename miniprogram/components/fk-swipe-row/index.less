@@ -1,0 +1,47 @@
+.swipe {
+  position: relative;
+  overflow: hidden;
+}
+
+.swipe__actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+}
+
+/* 收起时隐藏操作按钮：否则圆角/抗锯齿边缘会透出一条绿/红细线。
+   收起动画结束（200ms）后再隐藏，展开时立即显示。 */
+.swipe__actions--idle {
+  opacity: 0;
+  transition: opacity 0ms linear 200ms;
+}
+
+.swipe__btn {
+  width: 128rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 600;
+}
+
+.swipe__btn--consume {
+  background-color: var(--brand);
+}
+
+.swipe__btn--discard {
+  background-color: var(--danger);
+}
+
+.swipe__content {
+  position: relative;
+  z-index: 1;
+  background-color: var(--bg-surface);
+}
+
+.swipe__content--animate {
+  transition: transform 200ms ease-out;
+}

@@ -1,0 +1,19 @@
+node_modules/
+cloudfunctions/*/node_modules/
+miniprogram/miniprogram_npm/
+*.log
+*.tgz
+coverage/
+.env
+.env.*.local
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+project.private.config.json
+
+# 本地改版前的备份目录，不入库
+.ui-backup-*/
+
+# 仅本地保留的内部开发方案，不入库
+docs/DEVELOPMENT_PLAN.md

@@ -1,0 +1,305 @@
+<view class="page-container">
+  <view class="surface-card profile-head">
+    <view class="avatar-wrap">
+      <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
+        <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
+        <image wx:else class="avatar-img avatar-img--mascot" src="/assets/illus/mascot.svg" mode="aspectFit" />
+      </button>
+      <view class="avatar-edit">换</view>
+    </view>
+    <view class="profile-head__main">
+      <view class="name-row">
+        <text class="hero-title">{{nickName}}</text>
+        <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onOpenNickModal">改昵称</view>
+      </view>
+      <text class="hero-sub">当前「{{spaceName}}」· 共 {{spaceCount}} 个空间</text>
+    </view>
+    <text class="mode-badge">{{isCloud ? '已云同步' : '仅本机'}}</text>
+  </view>
+
+  <view class="surface-card">
+    <view class="card-head">
+      <text class="section-title">防浪费月度统计</text>
+      <view wx:if="{{spaceCount > 1}}" class="mini-scope">
+        <view
+          class="mini-tab {{statsScope === 'current' ? 'mini-tab--active' : ''}}"
+          data-scope="current"
+          hover-class="is-pressed"
+          bindtap="onStatsScopeChange"
+        >
+          当前
+        </view>
+        <view
+          class="mini-tab {{statsScope === 'all' ? 'mini-tab--active' : ''}}"
+          data-scope="all"
+          hover-class="is-pressed"
+          bindtap="onStatsScopeChange"
+        >
+          全部
+        </view>
+      </view>
+    </view>
+
+    <view class="month-nav">
+      <view class="month-circle-btn" hover-class="is-pressed" bindtap="onPrevMonth">‹</view>
+      <text class="month-current num">{{statsMonth}}</text>
+      <view
+        class="month-circle-btn {{!canNextMonth ? 'month-circle-btn--disabled' : ''}}"
+        hover-class="{{canNextMonth ? 'is-pressed' : ''}}"
+        bindtap="onNextMonth"
+      >
+        ›
+      </view>
+    </view>
+
+    <!-- 环形消耗率 + 两项计数 -->
+    <view class="stats-hero">
+      <view class="rate-ring rate-ring--{{ringTone}}" style="background: conic-gradient(var(--ring-color) {{ringDeg}}deg, var(--bg-muted) 0deg);">
+        <view class="rate-ring__inner">
+          <text class="rate-ring__val num">{{loaded ? timelyRateText : '–'}}</text>
+          <text class="rate-ring__label">及时消耗率</text>
+        </view>
+      </view>
+      <view class="stats-side">
+        <view class="stats-side__row">
+          <view class="status-dot-sm status-dot-sm--fresh" />
+          <text class="stats-side__label">及时消耗</text>
+          <text class="stats-side__val num">{{loaded ? stats.consumedCount : '–'}}</text>
+        </view>
+        <view class="stats-side__row">
+          <view class="status-dot-sm status-dot-sm--expired" />
+          <text class="stats-side__label">过期丢弃</text>
+          <text class="stats-side__val num {{loaded && stats.discardedCount > 0 ? 'stats-val--danger' : ''}}">{{loaded ? stats.discardedCount : '–'}}</text>
+        </view>
+        <view wx:if="{{zeroWasteWeeks > 0}}" class="badge-chip">
+          <image class="badge-chip__img" src="/assets/illus/mascot.svg" mode="aspectFit" />
+          <text class="num">连续 {{zeroWasteWeeks}} 周零浪费</text>
+        </view>
+      </view>
+    </view>
+
+    <text wx:if="{{loaded && stats.consumedCount + stats.discardedCount === 0}}" class="empty-stats-hint">
+      本月还没有用完或丢弃记录
+    </text>
+    <view wx:elif="{{loaded && valueText}}" class="value-strip num">{{valueText}}</view>
+    <text wx:elif="{{loaded}}" class="empty-stats-hint">录入时填上价格，就能看到浪费了多少钱</text>
+
+      <view wx:if="{{trendBars.length > 0}}" class="trend-block">
+        <text class="sub-block-title">近 6 个月消耗趋势</text>
+        <view class="trend-bars">
+          <view wx:for="{{trendBars}}" wx:key="yearMonth" class="trend-col">
+            <text class="trend-rate num">{{item.rateText}}</text>
+            <view class="trend-bar-wrap {{item.barTone === 'before' ? 'trend-bar-wrap--before' : ''}}">
+              <view
+                class="trend-bar-fill {{item.barTone === 'empty' ? 'trend-bar-fill--empty' : item.barTone === 'low' ? 'trend-bar-fill--low' : item.barTone === 'before' ? 'trend-bar-fill--before' : ''}}"
+                style="height: {{item.heightPct}}%;"
+              />
+            </view>
+            <text class="trend-label">{{item.label}}</text>
+          </view>
+        </view>
+        <text class="trend-caption">{{trendCaption}}</text>
+      </view>
+
+    <view wx:if="{{wasteCategoryRows.length > 0}}" class="detail-toggle-wrap">
+      <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onToggleStatsDetail">
+        {{showStatsDetail ? '收起分类明细 ▴' : '查看本月分类明细 ▾'}}
+      </view>
+    </view>
+
+    <block wx:if="{{showStatsDetail}}">
+      <view wx:if="{{wasteCategoryRows.length > 0}}" class="waste-cat-block">
+        <text class="sub-block-title">本月分类分布（丢弃优先）</text>
+        <view wx:for="{{wasteCategoryRows}}" wx:key="categoryId" class="waste-cat-row">
+          <text class="waste-cat-name">{{item.name}}</text>
+          <text class="waste-cat-num num">消耗 {{item.consumedCount}} · 丢弃 {{item.discardedCount}}</text>
+        </view>
+      </view>
+    </block>
+  </view>
+
+  <view class="surface-card">
+    <!-- 提醒设置默认折叠成一行摘要，统计放在最显眼的位置 -->
+    <view class="fold-head" hover-class="is-pressed" bindtap="onToggleRemindExpanded">
+      <view class="fold-head__main">
+        <text class="section-title">每日微信汇总提醒</text>
+        <text class="fold-head__summary num">{{remindEnabled ? '已开启 · ' + hours[hourIndex] + ' · 剩 ' + subscribeQuota + ' 次' : '未开启'}}</text>
+      </view>
+      <text class="fold-head__chevron {{remindExpanded ? 'fold-head__chevron--open' : ''}}">›</text>
+    </view>
+
+    <block wx:if="{{remindExpanded}}">
+    <text class="section-hint">每天合并成 1 条推送，只用 1 次提醒次数</text>
+
+    <view class="setting-row {{remindEnabled ? '' : 'setting-row--last'}}">
+      <text class="setting-label">开启每日汇总推送</text>
+      <switch checked="{{remindEnabled}}" color="#059669" bindchange="onToggleRemind" />
+    </view>
+
+    <block wx:if="{{remindEnabled}}">
+      <view class="setting-row">
+        <text class="setting-label">每日推送整点</text>
+        <picker mode="selector" range="{{hours}}" value="{{hourIndex}}" bindchange="onHourChange">
+          <view class="picker-val num">{{hours[hourIndex]}} ›</view>
+        </picker>
+      </view>
+      <view class="setting-row {{spaceRemindRows.length > 1 ? '' : 'setting-row--last'}}">
+        <view class="quota-col">
+          <text class="setting-label">微信提醒剩余次数</text>
+          <text class="setting-hint">授权时勾选「总是保持以上选择」可自动补充</text>
+        </view>
+        <view class="quota-right">
+          <text class="quota-num num">{{subscribeQuota}} 次</text>
+          <view class="pill-btn" hover-class="is-pressed" bindtap="onAddQuota">补充 1 次</view>
+        </view>
+      </view>
+
+      <view wx:if="{{spaceRemindRows.length > 1}}" class="sub-space-block">
+        <text class="sub-block-title">分空间通知开关</text>
+        <view wx:for="{{spaceRemindRows}}" wx:key="spaceId" class="sub-space-row">
+          <view class="sub-space-info">
+            <text class="sub-space-name">{{item.name}}</text>
+            <text class="sub-space-rule">{{item.ruleText}}</text>
+          </view>
+          <switch
+            checked="{{item.enabled}}"
+            color="#059669"
+            data-id="{{item.spaceId}}"
+            bindchange="onToggleSpaceMute"
+          />
+        </view>
+      </view>
+    </block>
+    </block>
+  </view>
+
+  <view class="surface-card menu-card">
+    <view class="nav-row" hover-class="is-pressed" bindtap="onGoHistory">
+      <view>
+        <text class="setting-label">用完与丢弃记录</text>
+        <text class="setting-hint">查看历史消耗与过期浪费明细</text>
+      </view>
+      <text class="picker-val">›</text>
+    </view>
+
+    <view class="nav-row" hover-class="is-pressed" bindtap="onGoFamily">
+      <view>
+        <text class="setting-label">空间与收纳格管理</text>
+        <text class="setting-hint">切换/新建空间、邀请成员、调整收纳格</text>
+      </view>
+      <text class="picker-val">›</text>
+    </view>
+
+    <view
+      class="nav-row {{isCloud && hasLocalData ? '' : 'nav-row--last'}}"
+      hover-class="is-pressed"
+      bindtap="onOpenAdvancedModal"
+    >
+      <view>
+        <text class="setting-label">推送渠道与数据备份</text>
+        <text class="setting-hint">群机器人推送、推送记录、数据备份</text>
+      </view>
+      <text class="picker-val">›</text>
+    </view>
+
+    <view
+      wx:if="{{isCloud && hasLocalData}}"
+      class="nav-row nav-row--last"
+      hover-class="is-pressed"
+      bindtap="onMigrateLocalToCloud"
+    >
+      <view>
+        <text class="setting-label setting-label--brand">迁移本机数据到云端</text>
+        <text class="setting-hint">检测到本机记录，点击一键去重导入云空间</text>
+      </view>
+      <text class="picker-val picker-val--brand">同步 ›</text>
+    </view>
+  </view>
+
+  <!-- Sheet 1: 修改昵称 -->
+  <fk-sheet
+    show="{{showNickModal}}"
+    title="修改昵称"
+    hasFooter="{{true}}"
+    bind:close="onCloseNickModal"
+  >
+    <input
+      class="sheet-input"
+      type="nickname"
+      value="{{nickDraft}}"
+      placeholder="输入或选择微信昵称"
+      cursor-spacing="120"
+      bindinput="onNickDraftInput"
+      bindblur="onNickDraftInput"
+    />
+    <view slot="footer" class="btn-row">
+      <button class="btn-outline" bindtap="onCloseNickModal">取消</button>
+      <button class="btn-brand" loading="{{busy}}" bindtap="onSaveNickName">保存</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 2: 推送渠道与数据备份 -->
+  <fk-sheet
+    show="{{showAdvancedModal}}"
+    title="推送渠道与数据备份"
+    bind:close="onCloseAdvancedModal"
+  >
+    <view class="adv-block">
+      <text class="setting-label">群机器人推送（企业微信群 / Bark，选填）</text>
+      <input
+        class="adv-input"
+        placeholder="https://qyapi.weixin.qq.com/..."
+        value="{{webhookUrl}}"
+        cursor-spacing="120"
+        bindinput="onWebhookInput"
+      />
+      <view class="btn-row">
+        <button class="btn-outline" loading="{{busy}}" bindtap="onTestWebhook">发送测试</button>
+        <button class="btn-brand" bindtap="onSaveWebhook">保存</button>
+      </view>
+    </view>
+
+    <view class="setting-row" hover-class="is-pressed" bindtap="onOpenLogsModal">
+      <view>
+        <text class="setting-label">推送记录</text>
+        <text class="setting-hint">查看最近 20 条微信与群机器人推送记录</text>
+      </view>
+      <text class="picker-val">查看 ›</text>
+    </view>
+
+    <view class="adv-actions">
+      <button class="btn-outline" bindtap="onExportLocalJson">复制数据备份</button>
+    </view>
+
+    <view wx:if="{{!isCloud}}" class="reset-wrap">
+      <view class="pill-btn pill-btn--danger pill-btn--sm" hover-class="is-pressed" bindtap="onResetDemo">
+        恢复示例数据
+      </view>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 3: 推送记录 -->
+  <fk-sheet
+    show="{{showLogsModal}}"
+    title="推送记录"
+    bind:close="onCloseLogsModal"
+  >
+    <view wx:if="{{notificationLogs.length === 0}}" class="empty-logs">
+      暂无推送记录
+    </view>
+    <view wx:else class="log-list">
+      <view wx:for="{{notificationLogs}}" wx:key="_id" class="log-row">
+        <view class="log-top">
+          <text class="log-channel">{{item.channelLabel}}</text>
+          <text class="log-status log-status--{{item.status}}">
+            {{item.status === 'success' ? '成功' : ('失败 ' + (item.errCode || ''))}}
+          </text>
+        </view>
+        <text class="log-summary">{{item.summaryText}}</text>
+        <text class="log-time num">{{item.timeText}}{{item.errMsg ? ' · ' + item.errMsg : ''}}</text>
+      </view>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

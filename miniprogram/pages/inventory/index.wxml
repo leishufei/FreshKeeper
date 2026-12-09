@@ -1,0 +1,321 @@
+<view class="page-container">
+  <!-- 第 1 层：搜索 + 双列/列表切换 -->
+  <view class="top-controls">
+    <view class="search-box">
+      <view class="icon-search search-box__icon" />
+      <input
+        class="search-input"
+        placeholder="搜名称、位置或备注，如：牛奶、冷冻"
+        confirm-type="search"
+        value="{{keyword}}"
+        focus="{{searchFocus}}"
+        cursor-spacing="120"
+        bindinput="onKeywordInput"
+      />
+      <view wx:if="{{keyword}}" class="search-clear" hover-class="is-pressed" bindtap="onClearKeyword" aria-role="button" aria-label="清空搜索">
+        <text class="search-clear__x">×</text>
+      </view>
+    </view>
+    <view class="view-switch">
+      <view
+        class="view-pill {{viewMode === 'grid' ? 'view-pill--active' : ''}}"
+        data-mode="grid"
+        hover-class="is-pressed"
+        bindtap="onViewModeChange"
+      >
+        双列
+      </view>
+      <view
+        class="view-pill {{viewMode === 'list' ? 'view-pill--active' : ''}}"
+        data-mode="list"
+        hover-class="is-pressed"
+        bindtap="onViewModeChange"
+      >
+        列表
+      </view>
+    </view>
+  </view>
+
+  <!-- 第 2 层：状态分段 + 筛选抽屉按钮 -->
+  <view class="status-filter-row">
+    <view class="segmented-row">
+      <view
+        wx:for="{{statusOptions}}"
+        wx:key="id"
+        class="seg-item {{activeStatus === item.id ? 'seg-item--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onStatusChange"
+      >
+        {{item.label}}
+      </view>
+    </view>
+    <view
+      class="filter-trigger {{activeFilterCount > 0 ? 'filter-trigger--active' : ''}}"
+      hover-class="is-pressed"
+      bindtap="onOpenFilterModal"
+    >
+      {{activeFilterCount > 0 ? '筛选 · ' + activeFilterCount : '筛选'}}
+    </view>
+  </view>
+
+  <!-- 第 3 层：数量与已激活筛选 Tag -->
+  <view class="result-meta">
+    <text class="result-count num">共 {{filteredItems.length}} 项</text>
+    <view
+      wx:if="{{activeStatus === 'active' && filteredItems.length > 0}}"
+      class="select-toggle {{selectMode ? 'select-toggle--on' : ''}}"
+      hover-class="is-pressed"
+      bindtap="onToggleSelectMode"
+    >{{selectMode ? '完成' : '多选'}}</view>
+    <scroll-view wx:if="{{activeFilterTags.length > 0}}" scroll-x class="tag-scroll">
+      <view
+        wx:for="{{activeFilterTags}}"
+        wx:key="key"
+        class="active-tag"
+        data-key="{{item.key}}"
+        hover-class="is-pressed"
+        bindtap="onRemoveFilterTag"
+      >
+        <text>{{item.label}}</text>
+        <text class="active-tag__x">×</text>
+      </view>
+    </scroll-view>
+  </view>
+
+  <block wx:if="{{filteredItems.length > 0}}">
+    <view wx:if="{{viewMode === 'grid'}}" class="grid-2col">
+      <view
+        wx:for="{{filteredItems}}"
+        wx:key="_id"
+        class="grid-card grid-card--{{item.healthStatus}} {{selectMode && selectedMap[item._id] ? 'grid-card--selected' : ''}}"
+        data-id="{{item._id}}"
+        hover-class="is-pressed-card"
+        bindtap="onTapGridCard"
+      >
+        <view class="grid-card__stage">
+          <image
+            class="grid-card__img"
+            src="{{item.iconPath}}"
+            mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}"
+          />
+          <text class="grid-card__loc">{{scope === 'all' && item.spaceName ? item.spaceName : item.locationName}}</text>
+          <text class="grid-card__badge grid-card__badge--{{item.healthStatus}} num">{{item.badgeText}}</text>
+          <view wx:if="{{selectMode}}" class="check-circle grid-card__check {{selectedMap[item._id] ? 'check-circle--on' : ''}}">{{selectedMap[item._id] ? '✓' : ''}}</view>
+        </view>
+        <view class="grid-card__body">
+          <text class="grid-card__name">{{item.name}}</text>
+          <view class="grid-card__sub num">
+            <text>{{item.quantity}}{{item.unit}}</text>
+            <text wx:if="{{item.isOpened}}"> · 开封</text>
+            <text wx:if="{{item.ownerTag}}"> · {{item.ownerTag}}</text>
+          </view>
+          <view class="grid-card__foot">
+            <text wx:if="{{item.status === 'active'}}" class="grid-exp num">至 {{item.effectiveExpireDate}}</text>
+            <text wx:else class="grid-exp num">{{item.status === 'discarded' ? '丢弃于' : '用完于'}} {{item.resolvedMMDD || item.effectiveExpireDate}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <block wx:else>
+      <text wx:if="{{activeStatus === 'active' && !selectMode}}" class="swipe-hint">按到期先后排列 · 左滑可快速标记用完或丢弃</text>
+      <view wx:for="{{filteredItems}}" wx:key="_id" class="swipe-wrap">
+        <view
+          wx:if="{{selectMode}}"
+          class="select-overlay {{selectedMap[item._id] ? 'select-overlay--on' : ''}}"
+          data-id="{{item._id}}"
+          catchtap="onTapSelectOverlay"
+        >
+          <view class="check-circle {{selectedMap[item._id] ? 'check-circle--on' : ''}}">{{selectedMap[item._id] ? '✓' : ''}}</view>
+        </view>
+        <fk-swipe-row
+          rowId="{{item._id}}"
+          disabled="{{activeStatus !== 'active' || selectMode}}"
+          bind:action="onSwipeAction"
+        >
+          <item-card
+            item="{{item}}"
+            flat="{{true}}"
+            locations="{{scope === 'all' ? allLocations : spaceLocations}}"
+            showOwner="{{spaceType === 'shared' || scope === 'all'}}"
+            showSpace="{{scope === 'all'}}"
+            currentOpenid="{{currentOpenid}}"
+            bind:tapcard="onTapItemCard"
+          />
+        </fk-swipe-row>
+      </view>
+    </block>
+  </block>
+  <view wx:elif="{{loaded}}" class="empty-state">
+    <block wx:if="{{keyword || activeFilterCount > 0}}">
+      <image class="empty-state__illus" src="/assets/illus/empty-search.svg" mode="aspectFit" />
+      <text class="empty-state__title">没有找到符合条件的物品</text>
+      <text class="empty-state__desc">换个关键词，或清除筛选条件再试试</text>
+      <view class="empty-state__actions">
+        <view class="pill-btn" hover-class="is-pressed" bindtap="onClearAllFilters">清除筛选</view>
+      </view>
+    </block>
+    <block wx:elif="{{activeStatus === 'active'}}">
+      <image class="empty-state__illus" src="/assets/illus/empty-fridge.svg" mode="aspectFit" />
+      <text class="empty-state__title">还没有在库物品</text>
+      <view class="empty-state__actions">
+        <view class="pill-btn pill-btn--brand" hover-class="is-pressed" bindtap="onGoAdd">去录入</view>
+      </view>
+    </block>
+    <block wx:else>
+      <image class="empty-state__illus" src="/assets/illus/all-good.svg" mode="aspectFit" />
+      <text class="empty-state__title">暂无记录</text>
+      <text class="empty-state__desc">物品标记「已用完」或「丢弃」后会出现在这里</text>
+    </block>
+  </view>
+
+  <view wx:if="{{selectMode}}" class="select-spacer" />
+  <!-- 多选操作栏 -->
+  <view wx:if="{{selectMode}}" class="bottom-bar select-bar">
+    <view class="select-bar__head">
+      <text class="select-bar__count num">已选 {{selectedCount}} 件</text>
+      <text class="select-bar__all" hover-class="is-pressed" bindtap="onSelectAll">{{selectedCount === filteredItems.length ? '全不选' : '全选'}}</text>
+    </view>
+    <view class="btn-row">
+      <button class="btn-outline" disabled="{{selectedCount === 0}}" data-status="discarded" bindtap="onBatchStatus">丢弃</button>
+      <button wx:if="{{scope === 'current'}}" class="btn-outline" disabled="{{selectedCount === 0}}" bindtap="onOpenMoveSheet">移动</button>
+      <button class="btn-brand" loading="{{batchBusy}}" disabled="{{selectedCount === 0}}" data-status="consumed" bindtap="onBatchStatus">用完</button>
+    </view>
+  </view>
+
+  <fk-sheet show="{{showMoveSheet}}" title="{{'移动 ' + selectedCount + ' 件到'}}" bind:close="onCloseMoveSheet">
+    <view class="move-list">
+      <view
+        wx:for="{{spaceLocations}}"
+        wx:key="id"
+        class="move-row"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onBatchMove"
+      >
+        <text class="move-row__name">{{item.name}}</text>
+        <text class="move-row__sub">{{item.subtitle || ''}}</text>
+      </view>
+    </view>
+  </fk-sheet>
+
+  <!-- 撤销条：用完 / 丢弃后浮现 8 秒，按住暂停 -->
+  <view
+    wx:if="{{undoBar && !selectMode}}"
+    class="undo-bar"
+    bindtouchstart="onUndoTouchStart"
+    bindtouchend="onUndoTouchEnd"
+    bindtouchcancel="onUndoTouchEnd"
+  >
+    <text class="undo-bar__text">{{undoBar.text}}</text>
+    <view class="undo-bar__actions">
+      <text class="undo-bar__btn" hover-class="is-pressed" bindtap="onUndo">撤销</text>
+    </view>
+  </view>
+
+  <!-- 筛选与排序抽屉 -->
+  <fk-sheet
+    show="{{showFilterModal}}"
+    title="筛选与排序"
+    hasFooter="{{true}}"
+    bind:close="onCloseFilterModal"
+  >
+    <text class="filter-label">查找范围</text>
+    <view class="filter-scope-row">
+      <view class="scope-switch">
+        <view
+          class="scope-pill {{scope === 'current' ? 'scope-pill--active' : ''}}"
+          data-scope="current"
+          hover-class="is-pressed"
+          bindtap="onScopeChange"
+        >
+          {{spaceName}}
+        </view>
+        <view
+          class="scope-pill {{scope === 'all' ? 'scope-pill--active' : ''}}"
+          data-scope="all"
+          hover-class="is-pressed"
+          bindtap="onScopeChange"
+        >
+          全部空间
+        </view>
+      </view>
+      <view
+        wx:if="{{spaceType === 'shared' || scope === 'all'}}"
+        class="filter-chip {{onlyMine ? 'filter-chip--active' : ''}}"
+        hover-class="is-pressed"
+        bindtap="onToggleOnlyMine"
+      >
+        只看我的
+      </view>
+    </view>
+
+    <text class="filter-label">排序方式</text>
+    <view class="chip-grid">
+      <view
+        wx:for="{{sortOptions}}"
+        wx:key="*this"
+        class="filter-chip {{sortIndex === index ? 'filter-chip--active' : ''}}"
+        data-index="{{index}}"
+        hover-class="is-pressed"
+        bindtap="onSelectSortChip"
+      >
+        {{item}}
+      </view>
+    </view>
+
+    <block wx:if="{{activeStatus === 'active'}}">
+      <text class="filter-label">效期状态</text>
+      <view class="chip-grid">
+        <view
+          wx:for="{{healthOptions}}"
+          wx:key="id"
+          class="filter-chip {{activeHealth === item.id ? 'filter-chip--active' : ''}}"
+          data-id="{{item.id}}"
+          hover-class="is-pressed"
+          bindtap="onHealthChange"
+        >
+          {{item.label}}
+        </view>
+      </view>
+    </block>
+
+    <block wx:if="{{scope === 'current'}}">
+      <text class="filter-label">收纳格</text>
+      <view class="chip-grid">
+        <view
+          wx:for="{{locations}}"
+          wx:key="id"
+          class="filter-chip {{activeLocationId === item.id ? 'filter-chip--active' : ''}}"
+          data-id="{{item.id}}"
+          hover-class="is-pressed"
+          bindtap="onSelectLocation"
+        >
+          {{item.name}}
+        </view>
+      </view>
+    </block>
+
+    <text class="filter-label">物品分类</text>
+    <view class="chip-grid chip-grid--last">
+      <view
+        wx:for="{{categories}}"
+        wx:key="id"
+        class="filter-chip {{activeCategoryId === item.id ? 'filter-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectCategory"
+      >
+        {{item.name}}
+      </view>
+    </view>
+
+    <view slot="footer" class="btn-row">
+      <button class="btn-outline" bindtap="onResetFilters">重置</button>
+      <button class="btn-brand" bindtap="onCloseFilterModal">完成（{{filteredItems.length}} 项）</button>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>

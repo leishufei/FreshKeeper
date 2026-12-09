@@ -1,0 +1,54 @@
+{
+  "pages": [
+    "pages/dashboard/index",
+    "pages/inventory/index",
+    "pages/shopping-list/index",
+    "pages/profile/index",
+    "pages/item-editor/index",
+    "pages/item-detail/index",
+    "pages/family/index"
+  ],
+  "window": {
+    "backgroundColor": "@bgColor",
+    "backgroundTextStyle": "@bgTxtStyle",
+    "navigationBarBackgroundColor": "@navBgColor",
+    "navigationBarTitleText": "鲜期管家",
+    "navigationBarTextStyle": "@navTxtStyle"
+  },
+  "tabBar": {
+    "color": "@tabColor",
+    "selectedColor": "@tabSelectedColor",
+    "backgroundColor": "@tabBgColor",
+    "borderStyle": "@tabBorderStyle",
+    "list": [
+      {
+        "pagePath": "pages/dashboard/index",
+        "text": "收纳格",
+        "iconPath": "assets/tabs/dashboard.png",
+        "selectedIconPath": "assets/tabs/dashboard-active.png"
+      },
+      {
+        "pagePath": "pages/shopping-list/index",
+        "text": "待购",
+        "iconPath": "assets/tabs/shopping.png",
+        "selectedIconPath": "assets/tabs/shopping-active.png"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的",
+        "iconPath": "assets/tabs/profile.png",
+        "selectedIconPath": "assets/tabs/profile-active.png"
+      }
+    ]
+  },
+  "usingComponents": {
+    "fk-sheet": "/components/fk-sheet/index",
+    "privacy-popup": "/components/privacy-popup/index"
+  },
+  "style": "v2",
+  "__usePrivacyCheck__": true,
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "darkmode": true,
+  "themeLocation": "theme.json"
+}

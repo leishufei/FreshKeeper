@@ -1,0 +1,153 @@
+@keyframes fkMaskIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fkUp {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes fkDown {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes fkMaskOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.fk-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  background-color: rgba(17, 24, 39, 0.45);
+  z-index: 300;
+  animation: fkMaskIn 180ms ease-out;
+}
+
+.fk-mask--leave {
+  animation: fkMaskOut 180ms ease-in forwards;
+}
+
+.fk-panel {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 301;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-surface);
+  border-top-left-radius: 32rpx;
+  border-top-right-radius: 32rpx;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
+  animation: fkUp 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fk-panel--leave {
+  animation: fkDown 180ms ease-in forwards;
+}
+
+.fk-head {
+  padding: 16rpx 24rpx 12rpx;
+  flex-shrink: 0;
+}
+
+.fk-grab {
+  width: 64rpx;
+  height: 8rpx;
+  border-radius: 999rpx;
+  background-color: var(--border-control);
+  margin: 0 auto 12rpx;
+}
+
+.fk-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.fk-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
+.fk-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--ink-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fk-sub {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 24rpx;
+  color: var(--ink-muted);
+}
+
+.fk-head-right {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-shrink: 0;
+}
+
+.fk-close {
+  width: 64rpx;
+  height: 64rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background-color: var(--bg-muted);
+  font-size: 34rpx;
+  line-height: 64rpx;
+  text-align: center;
+  color: var(--ink-secondary);
+}
+
+.fk-close--pressed {
+  opacity: 0.6;
+}
+
+.fk-body {
+  flex: 1;
+  min-height: 0;
+  max-height: calc(86vh - 220rpx);
+  padding: 0 24rpx 16rpx;
+  box-sizing: border-box;
+}
+
+.fk-foot {
+  padding: 16rpx 24rpx 20rpx;
+  box-shadow: 0 -4rpx 12rpx rgba(17, 24, 39, 0.04);
+  border-top: 1rpx solid var(--border-soft);
+  background-color: var(--bg-surface);
+  flex-shrink: 0;
+}

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "待购清单",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "@bgTxtStyle",
+  "usingComponents": {}
+}

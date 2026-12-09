@@ -1,0 +1,9 @@
+{
+  "name": "barcodeLookup",
+  "version": "1.0.0",
+  "description": "条形码扫码识别与共享缓存字典",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

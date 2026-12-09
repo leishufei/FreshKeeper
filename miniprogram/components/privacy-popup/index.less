@@ -1,0 +1,55 @@
+.privacy-mask {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  inset: 0;
+  background-color: rgba(17, 24, 39, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+  z-index: 900;
+}
+
+.privacy-sheet {
+  width: 100%;
+  background-color: var(--bg-surface);
+  border-radius: 28rpx;
+  padding: 32rpx 28rpx;
+  box-sizing: border-box;
+  box-shadow: 0 20rpx 44rpx rgba(17, 24, 39, 0.18);
+}
+
+.privacy-title {
+  display: block;
+  font-size: 32rpx;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 16rpx;
+}
+
+.privacy-desc {
+  display: block;
+  font-size: 26rpx;
+  line-height: 1.65;
+  color: var(--ink-secondary);
+  margin-bottom: 28rpx;
+}
+
+.privacy-link {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.privacy-actions {
+  display: flex;
+  gap: 16rpx;
+}
+
+/* 组件 wxss 不允许标签/属性选择器，用外层 view 控制两按钮等分 */
+.privacy-btn-cell {
+  flex: 1;
+  min-width: 0;
+}

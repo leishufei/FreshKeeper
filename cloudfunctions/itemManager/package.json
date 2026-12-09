@@ -1,0 +1,9 @@
+{
+  "name": "itemManager",
+  "version": "1.0.0",
+  "description": "物品台账 CRUD、开封二次重算、转冷冻延期与看板聚合",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

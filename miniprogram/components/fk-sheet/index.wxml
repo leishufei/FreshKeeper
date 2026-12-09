@@ -1,0 +1,24 @@
+<block wx:if="{{rendered}}">
+  <view class="fk-mask {{leaving ? 'fk-mask--leave' : ''}}" catchtap="onClose" catchtouchmove="noop" />
+  <view class="fk-panel {{leaving ? 'fk-panel--leave' : ''}}">
+    <view class="fk-head" catchtouchmove="noop">
+      <view class="fk-grab" />
+      <view class="fk-title-row">
+        <view class="fk-title-wrap">
+          <text class="fk-title">{{title}}</text>
+          <text wx:if="{{subtitle}}" class="fk-sub">{{subtitle}}</text>
+        </view>
+        <view class="fk-head-right">
+          <slot name="header-extra" />
+          <view class="fk-close" hover-class="fk-close--pressed" catchtap="onClose" aria-role="button" aria-label="关闭">×</view>
+        </view>
+      </view>
+    </view>
+    <scroll-view scroll-y class="fk-body" enhanced show-scrollbar="{{false}}">
+      <slot />
+    </scroll-view>
+    <view wx:if="{{hasFooter}}" class="fk-foot" catchtouchmove="noop">
+      <slot name="footer" />
+    </view>
+  </view>
+</block>

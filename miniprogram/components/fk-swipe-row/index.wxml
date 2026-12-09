@@ -1,0 +1,17 @@
+<view class="swipe">
+  <view class="swipe__actions {{offset === 0 && !dragging ? 'swipe__actions--idle' : ''}}">
+    <view class="swipe__btn swipe__btn--consume" hover-class="is-pressed" data-action="consume" catchtap="onTapAction">用完</view>
+    <view class="swipe__btn swipe__btn--discard" hover-class="is-pressed" data-action="discard" catchtap="onTapAction">丢弃</view>
+  </view>
+  <view
+    class="swipe__content {{dragging ? '' : 'swipe__content--animate'}}"
+    style="transform: translateX({{offset}}px);"
+    bindtouchstart="onTouchStart"
+    bindtouchmove="onTouchMove"
+    bindtouchend="onTouchEnd"
+    bindtouchcancel="onTouchEnd"
+    bindtap="onTapContent"
+  >
+    <slot />
+  </view>
+</view>

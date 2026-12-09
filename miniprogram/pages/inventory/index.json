@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "查找物品",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "@bgTxtStyle",
+  "usingComponents": {
+    "item-card": "/components/item-card/index",
+    "fk-swipe-row": "/components/fk-swipe-row/index"
+  }
+}

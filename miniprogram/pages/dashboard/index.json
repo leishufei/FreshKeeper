@@ -1,0 +1,13 @@
+{
+  "navigationBarTitleText": "收纳格",
+  "navigationStyle": "custom",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "@bgTxtStyle",
+  "backgroundColorTop": "@bgColorTop",
+  "usingComponents": {
+    "item-sticker": "/components/item-sticker/index",
+    "expiry-badge": "/components/expiry-badge/index",
+    "fk-swipe-row": "/components/fk-swipe-row/index",
+    "privacy-popup": "/components/privacy-popup/index"
+  }
+}

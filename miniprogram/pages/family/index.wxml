@@ -1,0 +1,380 @@
+<view class="page-container">
+  <!-- 我的全部空间 -->
+  <view class="surface-card">
+    <view class="card-head">
+      <text class="section-title">我的空间 ({{spaceSummaries.length}})</text>
+      <view class="head-ops">
+        <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onOpenJoinModal">加入</view>
+        <view class="pill-btn pill-btn--sm pill-btn--brand" hover-class="is-pressed" bindtap="onOpenCreateSpaceModal">+ 新建</view>
+      </view>
+    </view>
+    <view class="space-chips">
+      <view
+        wx:for="{{spaceSummaries}}"
+        wx:key="spaceId"
+        class="sp-chip {{item.space._id === spaceId ? 'sp-chip--active' : ''}}"
+        data-id="{{item.space._id}}"
+        hover-class="is-pressed"
+        bindtap="onSwitchSpace"
+      >
+        <text>{{item.space.name}}</text>
+        <text class="sp-cnt num">{{item.itemCount}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- 当前空间设置 -->
+  <view class="surface-card">
+    <view class="card-head">
+      <text class="section-title">当前空间</text>
+      <text wx:if="{{spaceType !== 'personal'}}" class="section-meta num">{{members.length}} 位成员</text>
+    </view>
+
+    <text wx:if="{{!isOwner}}" class="readonly-tip">当前以普通成员身份加入，仅创建者可修改空间与收纳格设置</text>
+
+    <view
+      class="set-row"
+      hover-class="{{isOwner ? 'is-pressed' : ''}}"
+      bindtap="onOpenRenameModal"
+    >
+      <text class="set-row__label">空间名称</text>
+      <text class="set-row__val">{{spaceName}}{{isOwner ? ' ›' : ''}}</text>
+    </view>
+
+    <view
+      class="set-row set-row--no-border"
+      hover-class="{{isOwner ? 'is-pressed' : ''}}"
+      bindtap="onTapSpaceTypeRow"
+    >
+      <text class="set-row__label">协作模式</text>
+      <text class="set-row__val">{{spaceTypeLabel}}{{isOwner ? ' ›' : ''}}</text>
+    </view>
+    <text class="type-hint">{{spaceType === 'shared' ? '每件物品标记「我的 / 公用」，各自只收到自己的提醒' : spaceType === 'personal' ? '仅自己查看与接收提醒' : '全员共享库存与临期提醒'}}</text>
+
+    <block wx:if="{{spaceType !== 'personal'}}">
+      <view class="member-chips">
+        <view
+          wx:for="{{members}}"
+          wx:key="openid"
+          class="member-chip"
+          data-openid="{{item.openid}}"
+          data-name="{{item.nickName}}"
+          hover-class="{{isOwner && item.openid !== currentOpenid ? 'is-pressed' : ''}}"
+          bindtap="onTapMember"
+        >
+          <image wx:if="{{item.avatarUrl}}" class="member-avatar" src="{{item.avatarUrl}}" mode="aspectFill" />
+          <view wx:else class="member-avatar member-avatar--fallback">{{item.nickName[0] || '成'}}</view>
+          <text>{{item.nickName}}</text>
+          <text class="member-role">{{item.role === 'owner' ? '创建者' : (isOwner ? '成员 ▾' : '成员')}}</text>
+        </view>
+      </view>
+
+      <view
+        class="set-row set-row--last set-row--top-border"
+        hover-class="is-pressed"
+        bindtap="onOpenInviteModal"
+      >
+        <text class="set-row__label">邀请成员</text>
+        <text class="set-row__val set-row__val--brand">邀请码 / 转发卡片 ›</text>
+      </view>
+    </block>
+  </view>
+
+  <!-- 收纳格管理 -->
+  <view class="surface-card">
+    <view class="card-head">
+      <text class="section-title">收纳格管理 ({{locations.length}})</text>
+      <view
+        wx:if="{{isOwner}}"
+        class="pill-btn pill-btn--sm pill-btn--brand"
+        hover-class="is-pressed"
+        bindtap="onOpenAddLocModal"
+      >
+        + 新增
+      </view>
+    </view>
+
+    <view class="loc-list">
+      <view wx:for="{{locations}}" wx:key="id" class="loc-row">
+        <view class="loc-left">
+          <view class="zone-icon zone-icon--{{locIcons[item.id].tone || 'neutral'}}">
+            <image class="zone-icon__img" src="{{locIcons[item.id].path}}" mode="aspectFit" />
+          </view>
+          <view class="loc-text-wrap">
+            <text class="loc-name">{{item.name}}</text>
+            <text class="loc-meta">{{item.group || '默认'}}{{item.subtitle ? ' · ' + item.subtitle : ''}}</text>
+          </view>
+        </view>
+        <view wx:if="{{isOwner}}" class="loc-ops">
+          <view
+            wx:if="{{index > 0}}"
+            class="loc-op-btn"
+            data-index="{{index}}"
+            data-delta="-1"
+            hover-class="is-pressed"
+            bindtap="onMoveLocationOrder"
+          >
+            ↑
+          </view>
+          <view
+            wx:if="{{index < locations.length - 1}}"
+            class="loc-op-btn"
+            data-index="{{index}}"
+            data-delta="1"
+            hover-class="is-pressed"
+            bindtap="onMoveLocationOrder"
+          >
+            ↓
+          </view>
+          <view
+            class="pill-btn pill-btn--sm"
+            data-index="{{index}}"
+            hover-class="is-pressed"
+            bindtap="onOpenEditLocation"
+          >
+            编辑
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <button
+    wx:if="{{spaceSummaries.length > 1}}"
+    class="btn-danger-outline"
+    loading="{{busy}}"
+    bindtap="onLeaveSpace"
+  >
+    退出或删除此空间
+  </button>
+
+  <!-- Sheet 1: 修改空间名称 -->
+  <fk-sheet
+    show="{{showRenameModal}}"
+    title="修改空间名称"
+    hasFooter="{{true}}"
+    bind:close="onCloseRenameModal"
+  >
+    <input
+      class="field-input"
+      value="{{editSpaceName}}"
+      placeholder="输入空间名称"
+      cursor-spacing="120"
+      bindinput="onSpaceNameInput"
+    />
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onSaveSpaceName">保存</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 2: 邀请成员 -->
+  <fk-sheet
+    show="{{showInviteModal}}"
+    title="邀请成员"
+    bind:close="onCloseInviteModal"
+  >
+    <view class="invite-box">
+      <text class="invite-label">6 位空间邀请码</text>
+      <text class="invite-code num">{{inviteCode || '——'}}</text>
+    </view>
+    <view class="btn-row invite-btn-row">
+      <button class="btn-outline" bindtap="onCopyInviteCode">复制邀请码</button>
+      <button wx:if="{{isOwner}}" class="btn-outline" loading="{{busy}}" bindtap="onGenerateInvite">换一个</button>
+    </view>
+    <button class="btn-brand" open-type="share">转发邀请卡片</button>
+  </fk-sheet>
+
+  <!-- Sheet 3: 新建独立空间 -->
+  <fk-sheet
+    show="{{showCreateSpaceModal}}"
+    title="新建独立空间"
+    hasFooter="{{true}}"
+    bind:close="onCloseCreateSpaceModal"
+  >
+    <input
+      class="field-input"
+      placeholder="名称（如：9F茶水间冰箱、车载备品）"
+      value="{{newSpaceName}}"
+      cursor-spacing="120"
+      bindinput="onNewSpaceNameInput"
+    />
+    <text class="sub-label">选择默认收纳格模板</text>
+    <scroll-view scroll-x class="tpl-scroll">
+      <view
+        wx:for="{{spaceTemplates}}"
+        wx:key="id"
+        class="tpl-chip {{newSpaceTemplateId === item.id ? 'tpl-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectTemplate"
+      >
+        {{item.name}}
+      </view>
+    </scroll-view>
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onCreateSpace">创建并进入</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 4: 通过邀请码加入空间 -->
+  <fk-sheet
+    show="{{showJoinModal}}"
+    title="加入共享空间"
+    hasFooter="{{true}}"
+    bind:close="onCloseJoinModal"
+  >
+    <input
+      class="field-input num"
+      placeholder="输入 6 位数字邀请码"
+      type="number"
+      maxlength="6"
+      value="{{inputCode}}"
+      cursor-spacing="120"
+      bindinput="onCodeInput"
+    />
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onJoinSpace">确认加入</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 5: 新增收纳格 -->
+  <fk-sheet
+    show="{{showAddLocModal}}"
+    title="新增收纳格"
+    hasFooter="{{true}}"
+    bind:close="onCloseAddLocModal"
+  >
+    <input
+      class="field-input"
+      placeholder="名称（如：阳台储物箱、餐边柜）"
+      value="{{newLocName}}"
+      cursor-spacing="120"
+      bindinput="onNewLocNameInput"
+    />
+    <view class="two-cols">
+      <input
+        class="field-input field-half"
+        placeholder="分组（如：客厅）"
+        value="{{newLocGroup}}"
+        cursor-spacing="120"
+        bindinput="onNewLocGroupInput"
+      />
+      <input
+        class="field-input field-half"
+        placeholder="副标题（如：常温避光）"
+        value="{{newLocSubtitle}}"
+        cursor-spacing="120"
+        bindinput="onNewLocSubtitleInput"
+      />
+    </view>
+    <text class="sub-label">色调</text>
+    <view class="theme-row">
+      <view
+        wx:for="{{themeOptions}}"
+        wx:key="id"
+        class="theme-chip {{newLocTheme === item.id ? 'theme-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectTheme"
+      >
+        <view class="swatch-dot" style="background-color: {{item.dot}};" />
+        <text>{{item.name}}</text>
+      </view>
+    </view>
+    <text class="sub-label">图标</text>
+    <view class="zone-icon-grid">
+      <view class="zone-icon-cell {{!newLocIconKey ? 'zone-icon-cell--on' : ''}}" data-key="" hover-class="is-pressed" bindtap="onPickNewLocIcon">
+        <image class="zone-icon-cell__img" src="{{autoIconPath}}" mode="aspectFit" />
+        <text class="zone-icon-cell__name">自动</text>
+      </view>
+      <view
+        wx:for="{{iconChoices}}"
+        wx:key="key"
+        class="zone-icon-cell {{newLocIconKey === item.key ? 'zone-icon-cell--on' : ''}}"
+        data-key="{{item.key}}"
+        hover-class="is-pressed"
+        bindtap="onPickNewLocIcon"
+      >
+        <image class="zone-icon-cell__img" src="{{item.path}}" mode="aspectFit" />
+        <text class="zone-icon-cell__name">{{item.name}}</text>
+      </view>
+    </view>
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onAddLocation">确认添加</button>
+    </view>
+  </fk-sheet>
+
+  <!-- Sheet 6: 编辑收纳格 -->
+  <fk-sheet
+    show="{{editingLocIndex >= 0}}"
+    title="编辑收纳格"
+    hasFooter="{{true}}"
+    bind:close="onCloseEditLocation"
+  >
+    <input
+      class="field-input"
+      placeholder="收纳格名称"
+      value="{{editLocName}}"
+      cursor-spacing="120"
+      bindinput="onEditLocNameInput"
+    />
+    <view class="two-cols">
+      <input
+        class="field-input field-half"
+        placeholder="分组（如：冷鲜）"
+        value="{{editLocGroup}}"
+        cursor-spacing="120"
+        bindinput="onEditLocGroupInput"
+      />
+      <input
+        class="field-input field-half"
+        placeholder="副标题（如：4°C 保鲜）"
+        value="{{editLocSubtitle}}"
+        cursor-spacing="120"
+        bindinput="onEditLocSubtitleInput"
+      />
+    </view>
+    <text class="sub-label">色调</text>
+    <view class="theme-row">
+      <view
+        wx:for="{{themeOptions}}"
+        wx:key="id"
+        class="theme-chip {{editLocTheme === item.id ? 'theme-chip--active' : ''}}"
+        data-id="{{item.id}}"
+        hover-class="is-pressed"
+        bindtap="onSelectEditTheme"
+      >
+        <view class="swatch-dot" style="background-color: {{item.dot}};" />
+        <text>{{item.name}}</text>
+      </view>
+    </view>
+    <text class="sub-label">图标</text>
+    <view class="zone-icon-grid">
+      <view class="zone-icon-cell {{!editLocIconKey ? 'zone-icon-cell--on' : ''}}" data-key="" hover-class="is-pressed" bindtap="onPickEditLocIcon">
+        <image class="zone-icon-cell__img" src="{{autoIconPath}}" mode="aspectFit" />
+        <text class="zone-icon-cell__name">自动</text>
+      </view>
+      <view
+        wx:for="{{iconChoices}}"
+        wx:key="key"
+        class="zone-icon-cell {{editLocIconKey === item.key ? 'zone-icon-cell--on' : ''}}"
+        data-key="{{item.key}}"
+        hover-class="is-pressed"
+        bindtap="onPickEditLocIcon"
+      >
+        <image class="zone-icon-cell__img" src="{{item.path}}" mode="aspectFit" />
+        <text class="zone-icon-cell__name">{{item.name}}</text>
+      </view>
+    </view>
+    <view wx:if="{{locations.length > 1}}" class="remove-loc-wrap">
+      <view class="pill-btn pill-btn--danger pill-btn--sm" hover-class="is-pressed" bindtap="onRemoveEditingLocation">
+        移除此收纳格
+      </view>
+    </view>
+    <view slot="footer">
+      <button class="btn-brand" loading="{{busy}}" bindtap="onSaveEditLocation">保存</button>
+    </view>
+  </fk-sheet>
+
+  <privacy-popup />
+</view>
