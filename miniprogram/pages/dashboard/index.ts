@@ -129,6 +129,8 @@ interface UrgentItemView {
 
 /** 首页「今天要处理」横滑条最多展示的数量 */
 const URGENT_STRIP_LIMIT = 12;
+/** 每个收纳区默认展示的件数；横版小卡每行 2 张，取偶数避免最后一行空一格 */
+const TRAY_PREVIEW_COUNT = 6;
 
 /** 完成类动效时长（与 app.less 的 fkPopOut 一致） */
 const POP_OUT_MS = 240;
@@ -226,6 +228,7 @@ type StatusFilter = 'all' | 'expired' | 'expiring' | 'fresh';
 
 Page({
   data: {
+    previewCount: TRAY_PREVIEW_COUNT,
     loaded: false,
     currentOpenid: '',
     currentNickName: '鲜期主理人',
@@ -560,8 +563,8 @@ Page({
       .map((loc) => {
         const trayItems = filteredItems.filter((it) => it.locationId === loc.id);
         const expanded = Boolean(expandedMap[loc.id]);
-        const hasOverflow = trayItems.length > 5;
-        const visibleItems = expanded || !hasOverflow ? trayItems : trayItems.slice(0, 5);
+        const hasOverflow = trayItems.length > TRAY_PREVIEW_COUNT;
+        const visibleItems = expanded || !hasOverflow ? trayItems : trayItems.slice(0, TRAY_PREVIEW_COUNT);
 
         const tone = inferZoneTone(loc);
         return {
@@ -576,7 +579,8 @@ Page({
           visibleItems,
           hasOverflow,
           expanded,
-          compact: trayItems.length > 0 && trayItems.length <= 2,
+          // 所有收纳区统一用横版小卡（每行 2 张），不再按件数切换
+          compact: true,
         };
       })
       .filter((tray) => statusFilter === 'all' || tray.totalCount > 0);
@@ -585,7 +589,7 @@ Page({
       const orphanItems = filteredItems.filter((it) => !knownLocationIds.has(it.locationId));
       if (orphanItems.length > 0) {
         const expanded = Boolean(expandedMap.__orphan);
-        const hasOverflow = orphanItems.length > 5;
+        const hasOverflow = orphanItems.length > TRAY_PREVIEW_COUNT;
         trayViews.push({
           id: '__orphan',
           name: '未归位',
@@ -595,10 +599,10 @@ Page({
           tone: 'neutral',
           zoneIcon: getZoneIconPath('neutral'),
           totalCount: orphanItems.length,
-          visibleItems: expanded || !hasOverflow ? orphanItems : orphanItems.slice(0, 5),
+          visibleItems: expanded || !hasOverflow ? orphanItems : orphanItems.slice(0, TRAY_PREVIEW_COUNT),
           hasOverflow,
           expanded,
-          compact: orphanItems.length <= 2,
+          compact: true,
           isOrphan: true,
         });
       }

@@ -282,7 +282,7 @@
               hover-class="is-pressed"
               bindtap="onToggleTrayExpand"
             >
-              {{item.expanded ? '收起' : '还有 ' + (item.totalCount - 5) + ' 件'}}
+              {{item.expanded ? '收起' : '还有 ' + (item.totalCount - previewCount) + ' 件'}}
             </view>
             <view
               wx:if="{{!item.isOrphan}}"
