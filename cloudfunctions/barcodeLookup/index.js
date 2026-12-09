@@ -14,6 +14,33 @@ function fail(message) {
   return { code: -1, message, data: null };
 }
 
+/** 内容安全拦截时的统一提示（小程序端 services/cloud.ts 按同一文案识别） */
+const UNSAFE_TEXT_MESSAGE = '内容可能含敏感信息，请修改后再试';
+
+/**
+ * 文本内容安全检测（security.msgSecCheck v2）。
+ * 只拦截微信明确判定为 risky 的内容；接口未开通、超频或网络异常时放行并记日志，避免误伤正常录入。
+ * scene：1 资料 2 评论 3 论坛 4 社交日志
+ */
+async function isTextSafe(openid, texts, scene = 4) {
+  const content = (Array.isArray(texts) ? texts : [texts])
+    .map((t) => String(t == null ? '' : t).trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 2000);
+  if (!content) return true;
+  const security = cloud.openapi && cloud.openapi.security;
+  if (!security || typeof security.msgSecCheck !== 'function') return true;
+  try {
+    const res = await security.msgSecCheck({ openid, scene, version: 2, content });
+    return !(res && res.result && res.result.suggest === 'risky');
+  } catch (err) {
+    if (err && Number(err.errCode) === 87014) return false;
+    console.warn('msgSecCheck 调用失败，已放行:', (err && (err.errCode || err.message)) || err);
+    return true;
+  }
+}
+
 function inferCategoryFromTags(tags = []) {
   const joined = Array.isArray(tags) ? tags.join(',').toLowerCase() : String(tags || '').toLowerCase();
   if (!joined) return 'snack_drink';
@@ -80,6 +107,7 @@ function fetchExternalBarcode(barcode) {
 }
 
 exports.main = async (event) => {
+  const { OPENID } = cloud.getWXContext();
   const { action, payload = {} } = event || {};
 
   try {
@@ -106,6 +134,8 @@ exports.main = async (event) => {
         const barcode = String(payload.barcode || '').trim();
         const name = String(payload.name || '').trim().slice(0, 60);
         if (!barcode || barcode.length > 64 || !name) return fail('缺少必要商品信息');
+        // 条码字典对所有用户共享，写入前必须过内容安全
+        if (!(await isTextSafe(OPENID, [name, payload.spec]))) return fail(UNSAFE_TEXT_MESSAGE);
 
         const doc = {
           barcode,

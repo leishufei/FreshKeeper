@@ -1,0 +1,67 @@
+{
+  "version": "2.0",
+  "envId": "{{env.ENV_ID}}",
+  "functionRoot": "./cloudfunctions",
+  "functions": [
+    {
+      "name": "userCenter",
+      "timeout": 10,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main"
+    },
+    {
+      "name": "spaceManager",
+      "timeout": 20,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main"
+    },
+    {
+      "name": "itemManager",
+      "timeout": 20,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main"
+    },
+    {
+      "name": "barcodeLookup",
+      "timeout": 10,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main",
+      "envVariables": {
+        "BARCODE_API_URL": "{{env.BARCODE_API_URL}}"
+      }
+    },
+    {
+      "name": "reminderCron",
+      "timeout": 60,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main",
+      "envVariables": {
+        "SUBSCRIBE_TEMPLATE_ID": "{{env.SUBSCRIBE_TEMPLATE_ID}}",
+        "SUB_KEY_ITEM": "{{env.SUB_KEY_ITEM}}",
+        "SUB_KEY_DATE": "{{env.SUB_KEY_DATE}}",
+        "SUB_KEY_SUMMARY": "{{env.SUB_KEY_SUMMARY}}",
+        "SUB_KEY_LOCATION": "{{env.SUB_KEY_LOCATION}}",
+        "MINIPROGRAM_STATE": "{{env.MINIPROGRAM_STATE}}"
+      },
+      "triggers": [
+        {
+          "name": "hourlyReminderTrigger",
+          "type": "timer",
+          "config": "0 0 * * * * *"
+        }
+      ]
+    },
+    {
+      "name": "ocrDate",
+      "timeout": 10,
+      "runtime": "Nodejs18.15",
+      "installDependency": true,
+      "handler": "index.main"
+    }
+  ]
+}

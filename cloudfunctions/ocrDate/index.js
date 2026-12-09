@@ -11,6 +11,14 @@ function fail(message) {
 }
 
 /**
+ * 只处理小程序端上传到 ocr/ 临时目录的图片。
+ * 识别后会删除这张图，若不限制路径，别人传入任意 fileID 就能借云函数的管理员权限删掉别人的文件。
+ */
+function isOcrTempFile(fileID) {
+  return /^cloud:\/\/[^/]+\/ocr\/[A-Za-z0-9_.-]+$/.test(fileID);
+}
+
+/**
  * 拍照识别日期：
  * 小程序先把照片上传到云存储，再把 fileID 传进来。
  * 这里调用微信通用印刷体识别（ocr.printedText），只返回识别出的文字行；
@@ -22,6 +30,7 @@ exports.main = async (event) => {
   if (action !== 'recognize') return fail('未知操作');
   const fileID = String(payload.fileID || '');
   if (!fileID) return fail('缺少图片');
+  if (!isOcrTempFile(fileID)) return fail('图片路径无效');
 
   try {
     const urlRes = await cloud.getTempFileURL({ fileList: [fileID] });
@@ -38,3 +47,5 @@ exports.main = async (event) => {
     cloud.deleteFile({ fileList: [fileID] }).catch(() => {});
   }
 };
+
+exports._helpers = { isOcrTempFile };

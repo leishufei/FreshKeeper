@@ -21,6 +21,33 @@ function fail(message) {
   return { code: -1, message, data: null };
 }
 
+/** 内容安全拦截时的统一提示（小程序端 services/cloud.ts 按同一文案识别） */
+const UNSAFE_TEXT_MESSAGE = '内容可能含敏感信息，请修改后再试';
+
+/**
+ * 文本内容安全检测（security.msgSecCheck v2）。
+ * 只拦截微信明确判定为 risky 的内容；接口未开通、超频或网络异常时放行并记日志，避免误伤正常录入。
+ * scene：1 资料 2 评论 3 论坛 4 社交日志
+ */
+async function isTextSafe(openid, texts, scene = 1) {
+  const content = (Array.isArray(texts) ? texts : [texts])
+    .map((t) => String(t == null ? '' : t).trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 2000);
+  if (!content) return true;
+  const security = cloud.openapi && cloud.openapi.security;
+  if (!security || typeof security.msgSecCheck !== 'function') return true;
+  try {
+    const res = await security.msgSecCheck({ openid, scene, version: 2, content });
+    return !(res && res.result && res.result.suggest === 'risky');
+  } catch (err) {
+    if (err && Number(err.errCode) === 87014) return false;
+    console.warn('msgSecCheck 调用失败，已放行:', (err && (err.errCode || err.message)) || err);
+    return true;
+  }
+}
+
 function generateInviteCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
@@ -217,6 +244,9 @@ exports.main = async (event) => {
       case 'updateProfile': {
         const { user } = await ensureUserAndSpace(OPENID);
         const nickName = String(payload.nickName || user.nickName || '鲜期用户').trim().slice(0, 24);
+        if (nickName !== user.nickName && !(await isTextSafe(OPENID, nickName))) {
+          return fail(UNSAFE_TEXT_MESSAGE);
+        }
         const avatarUrl =
           typeof payload.avatarUrl === 'string' ? payload.avatarUrl : user.avatarUrl || '';
         const updatedAt = Date.now();

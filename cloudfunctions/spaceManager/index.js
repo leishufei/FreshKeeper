@@ -64,6 +64,56 @@ function fail(message) {
   return { code: -1, message, data: null };
 }
 
+/** 内容安全拦截时的统一提示（小程序端 services/cloud.ts 按同一文案识别） */
+const UNSAFE_TEXT_MESSAGE = '内容可能含敏感信息，请修改后再试';
+
+/**
+ * 文本内容安全检测（security.msgSecCheck v2）。
+ * 只拦截微信明确判定为 risky 的内容；接口未开通、超频或网络异常时放行并记日志，避免误伤正常录入。
+ * scene：1 资料 2 评论 3 论坛 4 社交日志
+ */
+async function isTextSafe(openid, texts, scene = 1) {
+  const content = (Array.isArray(texts) ? texts : [texts])
+    .map((t) => String(t == null ? '' : t).trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 2000);
+  if (!content) return true;
+  const security = cloud.openapi && cloud.openapi.security;
+  if (!security || typeof security.msgSecCheck !== 'function') return true;
+  try {
+    const res = await security.msgSecCheck({ openid, scene, version: 2, content });
+    return !(res && res.result && res.result.suggest === 'risky');
+  } catch (err) {
+    if (err && Number(err.errCode) === 87014) return false;
+    console.warn('msgSecCheck 调用失败，已放行:', (err && (err.errCode || err.message)) || err);
+    return true;
+  }
+}
+
+/** 清洗收纳格列表：限制长度、主题和图标 key，去掉无名称的项（新建空间和编辑收纳格共用） */
+function cleanLocations(rawLocations) {
+  return (Array.isArray(rawLocations) ? rawLocations : [])
+    .slice(0, 30)
+    .map((loc, index) => ({
+      id: String(loc.id || `loc_${Date.now()}_${index}`).trim().slice(0, 40),
+      name: String(loc.name || '').trim().slice(0, 16),
+      icon: String(loc.icon || '').trim().slice(0, 2) || String(loc.name || '格').trim().slice(0, 1),
+      sortOrder: Number.isFinite(Number(loc.sortOrder)) ? Number(loc.sortOrder) : index + 1,
+      group: String(loc.group || '默认').trim().slice(0, 10) || '默认',
+      trayTheme: VALID_THEMES.has(loc.trayTheme) ? loc.trayTheme : 'neutral',
+      subtitle: String(loc.subtitle || '').trim().slice(0, 16),
+      iconKey: /^[a-z_]{2,20}$/.test(String(loc.iconKey || '')) ? String(loc.iconKey) : '',
+    }))
+    .filter((loc) => loc.id && loc.name);
+}
+
+function locationTexts(locations) {
+  const texts = [];
+  (locations || []).forEach((loc) => texts.push(loc.name, loc.group, loc.subtitle));
+  return texts;
+}
+
 function generateInviteCode() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
@@ -231,10 +281,12 @@ exports.main = async (event) => {
         const templateId = SPACE_TEMPLATES[payload.templateId] ? payload.templateId : 'custom';
         const tpl = SPACE_TEMPLATES[templateId];
         const spaceType = VALID_SPACE_TYPES.has(payload.spaceType) ? payload.spaceType : tpl.defaultSpaceType;
+        const customLocations = cleanLocations(payload.locations);
         const locations =
-          Array.isArray(payload.locations) && payload.locations.length > 0
-            ? payload.locations
-            : tpl.locations.map((loc) => ({ ...loc }));
+          customLocations.length > 0 ? customLocations : tpl.locations.map((loc) => ({ ...loc }));
+        if (!(await isTextSafe(OPENID, [name, ...locationTexts(customLocations)]))) {
+          return fail(UNSAFE_TEXT_MESSAGE);
+        }
 
         const inviteCode = await createUniqueInviteCode();
         const now = Date.now();
@@ -300,6 +352,7 @@ exports.main = async (event) => {
         const space = await assertSpaceOwner(payload.spaceId, OPENID);
         const name = String(payload.name || '').trim();
         if (!name || name.length > 20) return fail('空间名称需在 1~20 个字以内');
+        if (name !== space.name && !(await isTextSafe(OPENID, name))) return fail(UNSAFE_TEXT_MESSAGE);
 
         await db.collection('spaces').doc(space._id).update({
           data: { name },
@@ -313,6 +366,7 @@ exports.main = async (event) => {
         if (payload.name !== undefined) {
           const name = String(payload.name || '').trim();
           if (!name || name.length > 20) return fail('空间名称需在 1~20 个字以内');
+          if (name !== space.name && !(await isTextSafe(OPENID, name))) return fail(UNSAFE_TEXT_MESSAGE);
           patch.name = name;
         }
         if (payload.spaceType !== undefined) {
@@ -420,22 +474,17 @@ exports.main = async (event) => {
         if (!Array.isArray(payload.locations) || payload.locations.length === 0) {
           return fail('储物位置至少保留 1 项');
         }
-        const cleaned = payload.locations
-          .map((loc, index) => ({
-            id: String(loc.id || `loc_${Date.now()}_${index}`).trim(),
-            name: String(loc.name || '').trim().slice(0, 16),
-            icon: String(loc.icon || '').trim().slice(0, 2) || String(loc.name || '格').trim().slice(0, 1),
-            sortOrder: Number.isFinite(Number(loc.sortOrder)) ? Number(loc.sortOrder) : index + 1,
-            group: String(loc.group || '默认').trim().slice(0, 10) || '默认',
-            trayTheme: VALID_THEMES.has(loc.trayTheme) ? loc.trayTheme : 'neutral',
-            subtitle: String(loc.subtitle || '').trim().slice(0, 16),
-            iconKey: /^[a-z_]{2,20}$/.test(String(loc.iconKey || '')) ? String(loc.iconKey) : '',
-          }))
-          .filter((loc) => loc.id && loc.name);
+        const cleaned = cleanLocations(payload.locations);
 
         if (cleaned.length === 0) return fail('locations 参数无效');
 
         const oldLocs = Array.isArray(space.locations) ? space.locations : [];
+        // 只检测新增或改过的文字，没改的收纳格不重复送检
+        const oldTexts = new Set(locationTexts(oldLocs).map((t) => String(t || '').trim()));
+        const changedLocTexts = locationTexts(cleaned).filter((t) => t && !oldTexts.has(t));
+        if (changedLocTexts.length > 0 && !(await isTextSafe(OPENID, changedLocTexts))) {
+          return fail(UNSAFE_TEXT_MESSAGE);
+        }
         const nextIds = new Set(cleaned.map((loc) => loc.id));
         const removedIds = new Set(oldLocs.map((loc) => loc.id).filter((id) => !nextIds.has(id)));
         const fallbackLocationId = nextIds.has(payload.fallbackLocationId)

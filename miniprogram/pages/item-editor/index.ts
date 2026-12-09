@@ -15,7 +15,8 @@ import { groupItemIconsByCategory, inferCategoryByName, isKnownItemIcon } from '
 import { parseDatesFromText } from '../../utils/parse';
 import { FreshPreset, InventoryItem, ItemOwnership, StorageLocation } from '../../models/types';
 import { lookupBarcode, saveBarcodeCache } from '../../services/barcode.service';
-import { isCloudReady } from '../../services/cloud';
+import { ENABLE_OCR } from '../../constants/config';
+import { isCloudReady, isUnsafeTextError } from '../../services/cloud';
 import { createItem, getItemDetail, recognizeTextFromImage, updateItem } from '../../services/item.service';
 import { getCurrentSpace, initUserProfile } from '../../services/space.service';
 import { requestAndAccumulateSubscribeQuota } from '../../services/subscribe.service';
@@ -132,7 +133,7 @@ Page({
       const presets = getPresetsForTray(locations[locationIndex], space.templateId);
 
       this.setData({
-        canOcr: isCloudReady(),
+        canOcr: ENABLE_OCR && isCloudReady(),
         currentNickName,
         spaceId: space._id || targetSpaceId,
         spaceName: space.name,
@@ -270,7 +271,7 @@ Page({
 
   // ---------- 拍照识别日期（云端模式） ----------
   async onOcrDate() {
-    if (!isCloudReady()) return;
+    if (!this.data.canOcr) return;
     let tempPath = '';
     try {
       const media = await wx.chooseMedia({ count: 1, mediaType: ['image'], sourceType: ['camera', 'album'] });
@@ -288,7 +289,7 @@ Page({
       } catch {
         // 模拟器不支持压缩时用原图
       }
-      const uploaded = await wx.cloud.uploadFile({ cloudPath: `ocr/${Date.now()}.jpg`, filePath: uploadPath });
+      const uploaded = await wx.cloud.uploadFile({ cloudPath: `ocr/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.jpg`, filePath: uploadPath });
       const res = await recognizeTextFromImage(uploaded.fileID);
       const parsed = parseDatesFromText(res.text, formatDateYMD());
       wx.hideLoading();
@@ -802,7 +803,8 @@ Page({
     } catch (err) {
       console.error('保存物品失败:', err);
       this.setData({ saving: false });
-      wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+      const message = isUnsafeTextError(err) ? (err as Error).message : '保存失败，请重试';
+      wx.showToast({ title: message, icon: 'none' });
     }
   },
 });

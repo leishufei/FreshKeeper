@@ -15,6 +15,44 @@ function fail(message) {
   return { code: -1, message, data: null };
 }
 
+/** 内容安全拦截时的统一提示（小程序端 services/cloud.ts 按同一文案识别） */
+const UNSAFE_TEXT_MESSAGE = '内容可能含敏感信息，请修改后再试';
+
+/**
+ * 文本内容安全检测（security.msgSecCheck v2）。
+ * 只拦截微信明确判定为 risky 的内容；接口未开通、超频或网络异常时放行并记日志，避免误伤正常录入。
+ * scene：1 资料 2 评论 3 论坛 4 社交日志
+ */
+async function isTextSafe(openid, texts, scene = 4) {
+  const content = (Array.isArray(texts) ? texts : [texts])
+    .map((t) => String(t == null ? '' : t).trim())
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 2000);
+  if (!content) return true;
+  const security = cloud.openapi && cloud.openapi.security;
+  if (!security || typeof security.msgSecCheck !== 'function') return true;
+  try {
+    const res = await security.msgSecCheck({ openid, scene, version: 2, content });
+    return !(res && res.result && res.result.suggest === 'risky');
+  } catch (err) {
+    if (err && Number(err.errCode) === 87014) return false;
+    console.warn('msgSecCheck 调用失败，已放行:', (err && (err.errCode || err.message)) || err);
+    return true;
+  }
+}
+
+/**
+ * 物品照片只接受本空间目录下的云存储文件（小程序端上传路径为 items/<spaceId>/xxx.jpg）。
+ * 防止有人把别人的 fileID 写进物品，再借删除物品时云函数的管理员权限删掉别人的文件。
+ */
+function sanitizeImageFileId(raw, spaceId) {
+  const fileId = typeof raw === 'string' ? raw.trim() : '';
+  if (!fileId || !spaceId) return null;
+  const match = /^cloud:\/\/[^/]+\/items\/([^/]+)\/[^/]+$/.exec(fileId);
+  return match && match[1] === String(spaceId) ? fileId : null;
+}
+
 /** 计算北京时区当前 YYYY-MM-DD */
 function getBeijingTodayYMD(nowMs = Date.now()) {
   const nowBeijing = new Date(nowMs + 8 * 60 * 60 * 1000);
@@ -181,7 +219,8 @@ async function resolveOwnerName(openid) {
 }
 
 async function deleteCloudFileSafe(fileId) {
-  if (!fileId || !String(fileId).startsWith('cloud://')) return;
+  // 只清理物品照片目录下的文件，其他路径一律不动
+  if (!fileId || !/^cloud:\/\/[^/]+\/items\//.test(String(fileId))) return;
   if (!cloud.deleteFile) return;
   try {
     await cloud.deleteFile({ fileList: [fileId] });
@@ -251,7 +290,7 @@ function buildItemDocument(payload, openid, space, now = Date.now()) {
     nextRemindTimestamp: ymdToBeijingStartMs(remindStartYMD),
     status: 'active',
     barcode: payload.barcode || null,
-    imageFileId: payload.imageFileId || null,
+    imageFileId: sanitizeImageFileId(payload.imageFileId, payload.spaceId),
     iconKey: payload.iconKey || undefined,
     iconPicked: Boolean(payload.iconPicked),
     price: normalizePrice(payload.price),
@@ -278,6 +317,9 @@ exports.main = async (event) => {
         const space = await assertSpaceMember(payload.spaceId, OPENID);
         const doc = buildItemDocument(payload, OPENID, space);
         if (!doc.name) return fail('物品名称不能为空');
+        if (!(await isTextSafe(OPENID, [doc.name, doc.unit, doc.notes]))) {
+          return fail(UNSAFE_TEXT_MESSAGE);
+        }
         if (!doc.ownerName) {
           doc.ownerName = doc.ownership === 'public' ? '公用' : await resolveOwnerName(OPENID);
         }
@@ -292,10 +334,16 @@ exports.main = async (event) => {
         }
         const now = Date.now();
         const fallbackOwnerName = await resolveOwnerName(OPENID);
+        const docs = payload.items
+          .slice(0, 30)
+          .map((raw) => buildItemDocument({ ...raw, spaceId: payload.spaceId }, OPENID, space, now))
+          .filter((doc) => doc.name);
+        const batchTexts = [];
+        docs.forEach((doc) => batchTexts.push(doc.name, doc.unit, doc.notes));
+        if (!(await isTextSafe(OPENID, batchTexts))) return fail(UNSAFE_TEXT_MESSAGE);
+
         const created = [];
-        for (const raw of payload.items.slice(0, 30)) {
-          const doc = buildItemDocument({ ...raw, spaceId: payload.spaceId }, OPENID, space, now);
-          if (!doc.name) continue;
+        for (const doc of docs) {
           if (!doc.ownerName) {
             doc.ownerName = doc.ownership === 'public' ? '公用' : fallbackOwnerName;
           }
@@ -315,6 +363,12 @@ exports.main = async (event) => {
         const merged = { ...existing, ...(payload.patch || {}), spaceId: existing.spaceId };
         const rebuilt = buildItemDocument(merged, existing.createdBy || OPENID, space, Date.now());
         if (!rebuilt.name) return fail('物品名称不能为空');
+        const changedTexts = ['name', 'unit', 'notes']
+          .filter((key) => rebuilt[key] !== String(existing[key] || '').trim())
+          .map((key) => rebuilt[key]);
+        if (changedTexts.length > 0 && !(await isTextSafe(OPENID, changedTexts))) {
+          return fail(UNSAFE_TEXT_MESSAGE);
+        }
 
         const patch = {
           name: rebuilt.name,
@@ -723,6 +777,7 @@ exports.main = async (event) => {
         await assertSpaceMember(payload.spaceId, OPENID);
         const name = String(payload.name || '').trim();
         if (!name) return fail('待购物品名称不能为空');
+        if (!(await isTextSafe(OPENID, [name, payload.unit]))) return fail(UNSAFE_TEXT_MESSAGE);
 
         const res = await upsertShoppingRow({
           spaceId: payload.spaceId,
@@ -750,6 +805,9 @@ exports.main = async (event) => {
         if (typeof payload.name === 'string') {
           const cleanName = payload.name.trim();
           if (!cleanName) return fail('待购物品名称不能为空');
+          if (cleanName !== row.name && !(await isTextSafe(OPENID, cleanName))) {
+            return fail(UNSAFE_TEXT_MESSAGE);
+          }
           patch.name = cleanName;
         }
         if (typeof payload.categoryId === 'string' && payload.categoryId) {
@@ -986,6 +1044,7 @@ exports.main = async (event) => {
 };
 
 exports._helpers = {
+  sanitizeImageFileId,
   addDaysYMD,
   computeEffectiveExpireDate,
   fetchAllByWhere,

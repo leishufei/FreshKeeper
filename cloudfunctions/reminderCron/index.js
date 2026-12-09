@@ -16,6 +16,14 @@ const KEY_DATE = process.env.SUB_KEY_DATE || 'date2';
 const KEY_SUMMARY = process.env.SUB_KEY_SUMMARY || 'thing3';
 const KEY_LOCATION = process.env.SUB_KEY_LOCATION || 'thing4';
 
+/**
+ * 点订阅消息打开哪个版本：formal 正式版（默认）/ trial 体验版 / developer 开发版。
+ * 上线前用体验版测试提醒时，把环境变量 MINIPROGRAM_STATE 设为 trial，正式发布后删掉或改回 formal。
+ */
+const MINIPROGRAM_STATE = ['formal', 'trial', 'developer'].includes(process.env.MINIPROGRAM_STATE)
+  ? process.env.MINIPROGRAM_STATE
+  : 'formal';
+
 const LOCATION_NAME_MAP = {
   fridge_chill: '冰箱冷藏',
   fridge_freeze: '冰箱冷冻',
@@ -288,6 +296,8 @@ exports.main = async () => {
           touser: user.openid,
           templateId: SUBSCRIBE_TEMPLATE_ID,
           page: 'pages/dashboard/index?from=remind',
+          miniprogramState: MINIPROGRAM_STATE,
+          lang: 'zh_CN',
           data: {
             [KEY_ITEM]: { value: truncateThing(itemNames, 20) },
             [KEY_DATE]: { value: first.effectiveExpireDate },

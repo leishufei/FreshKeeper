@@ -89,11 +89,13 @@ FreshKeeper/
 2. **开通云环境**：在微信开发者工具开通「云开发」，复制环境 ID 并填入 `miniprogram/constants/config.ts` 的 `CLOUD_ENV_ID`。
 3. **初始化数据库集合**：在云开发控制台创建以下 6 个集合：`users`、`spaces`、`items`、`barcode_cache`、`shopping_list`、`notification_logs`。
 4. **部署云函数与定时器**：
-   - 右键 `cloudfunctions/` 下的 5 个云函数目录，依次选择 **「上传并部署：云端安装依赖」**。
-   - 右键 `cloudfunctions/reminderCron/config.json`，点击 **「上传触发器」** 激活整点定时任务（`0 0 * * * * *`）。
+   - 右键 `cloudfunctions/` 下的 6 个云函数目录，依次选择 **「上传并部署：云端安装依赖」**（各函数的云调用权限已写在各自的 `config.json`）。
+   - 右键 `cloudfunctions/reminderCron/config.json`，点击 **「上传触发器」** 激活整点定时任务（`0 0 * * * * *`），并把 `reminderCron` 超时调到 60 秒。
+   - 也可以用 CloudBase CLI 按根目录 `cloudbaserc.json` 一键部署（`.env.example` 复制为 `.env` 填写）。
 5. **配置订阅消息模板**：
    - 在微信公众平台选用物品到期提醒模板，将模板 ID 分别填入 `miniprogram/constants/config.ts` 的 `SUBSCRIBE_TEMPLATE_ID` 与云函数 `reminderCron` 的环境变量。
    - 完整集合索引与安全规则配置见 [docs/CLOUDBASE_SETUP.md](./docs/CLOUDBASE_SETUP.md)。
+6. **拍日期识别（可选）**：小程序完成微信认证后，把 `miniprogram/constants/config.ts` 的 `ENABLE_OCR` 改为 `true`。
 
 ---
 
@@ -123,10 +125,11 @@ npm run typecheck
 npm test
 ```
 
-当前测试套件覆盖 **3 个测试集 / 20 条测试用例**：
+当前测试套件覆盖 **5 个测试集 / 32 条测试用例**：
 - 日期加减与差值、PAO 开封二次重算、图标与转冷冻规则、20 字安全截断、公网 Webhook SSRF 校验及预设选项边界
 - 本地持久化引擎（`local-db.ts`）多空间管理、仅看我的筛选、托盘变更迁移、转冷冻重置 PAO、跨空间编辑隔离、归档恢复、6 个月趋势统计及本地导出
 - 云函数 `userCenter` / `barcodeLookup` / `spaceManager` / `itemManager` / `reminderCron` 鉴权、分页、级联清理、本地迁移导入、Webhook 审计与跨空间推送逻辑
+- 内容安全检测（只拦 risky、接口异常放行、未改动的文字不重复送检）、物品照片与拍日期临时图的路径白名单
 
 ---
 

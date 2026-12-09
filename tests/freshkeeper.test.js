@@ -36,6 +36,7 @@ function loadCloudFunctionWithMockSdk(relPath, mockDb, openid = 'user_owner') {
   const originalLoad = Module._load;
   const sentMessages = [];
   const deletedFiles = [];
+  const secChecks = [];
 
   const mockSdk = {
     DYNAMIC_CURRENT_ENV: 'test-env',
@@ -47,6 +48,18 @@ function loadCloudFunctionWithMockSdk(relPath, mockDb, openid = 'user_owner') {
       return { fileList: [] };
     },
     openapi: {
+      security: {
+        msgSecCheck: async (args) => {
+          secChecks.push(args);
+          if (mockDb._nextSecCheckError) {
+            const err = mockDb._nextSecCheckError;
+            mockDb._nextSecCheckError = null;
+            throw err;
+          }
+          const risky = (mockDb._riskyWords || []).some((w) => String(args.content).includes(w));
+          return { errcode: 0, result: { suggest: risky ? 'risky' : 'pass', label: risky ? 20001 : 100 } };
+        },
+      },
       subscribeMessage: {
         send: async (args) => {
           sentMessages.push(args);
@@ -69,7 +82,7 @@ function loadCloudFunctionWithMockSdk(relPath, mockDb, openid = 'user_owner') {
   delete require.cache[require.resolve(fullPath)];
   try {
     const fnModule = require(fullPath);
-    return { fnModule, sentMessages, deletedFiles };
+    return { fnModule, sentMessages, deletedFiles, secChecks };
   } finally {
     Module._load = originalLoad;
   }
@@ -860,7 +873,7 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
         openedDate: '2026-12-08',
         openedShelfLifeDays: 2,
         ownership: 'personal',
-        imageFileId: 'cloud://env/steak.jpg',
+        imageFileId: 'cloud://env-1.bucket/items/sp_1/steak.jpg',
       },
     });
     assert.equal(created.code, 0);
@@ -897,7 +910,7 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
       payload: { itemId: created.data.item._id },
     });
     assert.equal(delRes.code, 0);
-    assert.deepEqual(deletedFiles, ['cloud://env/steak.jpg']);
+    assert.deepEqual(deletedFiles, ['cloud://env-1.bucket/items/sp_1/steak.jpg']);
   });
 
   it('itemManager computes 6-month trend/wasteByCategory, clears checked shopping, and deduplicates importLocalBundle', async () => {
@@ -1166,6 +1179,7 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
       assert.ok(sentMessages[0].data.thing3.value.length <= 20);
       assert.ok(sentMessages[0].data.thing4.value.length <= 20);
       assert.match(sentMessages[0].data.thing4.value, /2个空间/);
+      assert.equal(sentMessages[0].miniprogramState, 'formal');
       // Should include it_home + it_office_mine ONLY (excluding colleague_2 & muted space)
       assert.deepEqual(mockDb._store.notification_logs[0].itemIds.sort(), ['it_home', 'it_office_mine']);
       assert.equal(mockDb._store.users[0].subscribeQuota, 2);
@@ -1276,5 +1290,212 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
       frozen.data.item.shelfLifeDays,
       Math.max(1, dateUtil.daysBetweenYMD(frozen.data.item.purchaseDate, frozen.data.item.expireDate))
     );
+  });
+});
+
+describe('Cloud functions content security and file path guards', () => {
+  const UNSAFE = '内容可能含敏感信息，请修改后再试';
+  const baseSeed = () => ({
+    users: [{ _id: 'u_1', openid: 'owner_1', nickName: '小王', currentSpaceId: 'sp_1' }],
+    spaces: [
+      {
+        _id: 'sp_1',
+        name: '我的小家',
+        ownerOpenid: 'owner_1',
+        memberOpenids: ['owner_1'],
+        spaceType: 'family',
+        locations: [{ id: 'fridge_chill', name: '冷藏', group: '冷鲜', subtitle: '' }],
+      },
+    ],
+    items: [],
+    shopping_list: [],
+    barcode_cache: [],
+  });
+
+  it('keeps the client unsafe-text message in sync with every cloud function', () => {
+    const cloudSvc = require(path.join(tmpOutDir, 'services', 'cloud.js'));
+    assert.equal(cloudSvc.UNSAFE_TEXT_MESSAGE, UNSAFE);
+    assert.equal(cloudSvc.isUnsafeTextError(new Error(UNSAFE)), true);
+    assert.equal(cloudSvc.isUnsafeTextError(new Error('网络异常')), false);
+    for (const fn of ['itemManager', 'spaceManager', 'userCenter', 'barcodeLookup']) {
+      const src = fs.readFileSync(path.join(ROOT, 'cloudfunctions', fn, 'index.js'), 'utf8');
+      assert.ok(src.includes(`'${UNSAFE}'`), `${fn} should use the shared unsafe-text message`);
+      const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'cloudfunctions', fn, 'config.json'), 'utf8'));
+      assert.ok(cfg.permissions.openapi.includes('security.msgSecCheck'), `${fn} must declare msgSecCheck`);
+    }
+    const configMod = require(path.join(tmpOutDir, 'constants', 'config.js'));
+    assert.equal(configMod.ENABLE_OCR, false);
+  });
+
+  it('itemManager blocks risky item and shopping text, only re-checks changed text, and fails open on API errors', async () => {
+    const mockDb = createMockCloudDb(baseSeed());
+    mockDb._riskyWords = ['违禁词'];
+    const { fnModule: itemFn, secChecks } = loadCloudFunctionWithMockSdk(
+      'cloudfunctions/itemManager/index.js',
+      mockDb,
+      'owner_1'
+    );
+
+    const risky = await itemFn.main({
+      action: 'createItem',
+      payload: { spaceId: 'sp_1', name: '违禁词牛奶', shelfLifeDays: 3 },
+    });
+    assert.equal(risky.code, -1);
+    assert.equal(risky.message, UNSAFE);
+    assert.equal(mockDb._store.items.length, 0);
+
+    const okItem = await itemFn.main({
+      action: 'createItem',
+      payload: { spaceId: 'sp_1', name: '鲜牛奶', shelfLifeDays: 3, notes: '早餐喝' },
+    });
+    assert.equal(okItem.code, 0);
+    const last = secChecks[secChecks.length - 1];
+    assert.equal(last.openid, 'owner_1');
+    assert.equal(last.version, 2);
+    assert.match(last.content, /鲜牛奶/);
+
+    const checksBefore = secChecks.length;
+    const qtyOnly = await itemFn.main({
+      action: 'updateItem',
+      payload: { itemId: okItem.data.item._id, patch: { quantity: 2 } },
+    });
+    assert.equal(qtyOnly.code, 0);
+    assert.equal(secChecks.length, checksBefore, 'unchanged text should not be re-checked');
+
+    const riskyRename = await itemFn.main({
+      action: 'updateItem',
+      payload: { itemId: okItem.data.item._id, patch: { name: '违禁词' } },
+    });
+    assert.equal(riskyRename.message, UNSAFE);
+    assert.equal(mockDb._store.items[0].name, '鲜牛奶');
+
+    const riskyBatch = await itemFn.main({
+      action: 'batchCreateItems',
+      payload: { spaceId: 'sp_1', items: [{ name: '青菜' }, { name: '违禁词' }] },
+    });
+    assert.equal(riskyBatch.message, UNSAFE);
+    assert.equal(mockDb._store.items.length, 1, 'a risky batch should insert nothing');
+
+    const riskyShop = await itemFn.main({ action: 'addShoppingItem', payload: { spaceId: 'sp_1', name: '违禁词' } });
+    assert.equal(riskyShop.message, UNSAFE);
+
+    mockDb._nextSecCheckError = Object.assign(new Error('no permission'), { errCode: -604101 });
+    const failOpen = await itemFn.main({ action: 'addShoppingItem', payload: { spaceId: 'sp_1', name: '鸡蛋' } });
+    assert.equal(failOpen.code, 0, 'API errors should not block normal input');
+
+    mockDb._nextSecCheckError = Object.assign(new Error('risky'), { errCode: 87014 });
+    const legacyRisky = await itemFn.main({ action: 'addShoppingItem', payload: { spaceId: 'sp_1', name: '香蕉' } });
+    assert.equal(legacyRisky.message, UNSAFE);
+  });
+
+  it('itemManager only keeps photos from the same space folder and never deletes other paths', async () => {
+    const mockDb = createMockCloudDb(baseSeed());
+    const { fnModule: itemFn, deletedFiles } = loadCloudFunctionWithMockSdk(
+      'cloudfunctions/itemManager/index.js',
+      mockDb,
+      'owner_1'
+    );
+    const { sanitizeImageFileId } = itemFn._helpers;
+    assert.equal(sanitizeImageFileId('cloud://env.b/items/sp_1/a.jpg', 'sp_1'), 'cloud://env.b/items/sp_1/a.jpg');
+    assert.equal(sanitizeImageFileId('cloud://env.b/items/sp_2/a.jpg', 'sp_1'), null);
+    assert.equal(sanitizeImageFileId('cloud://env.b/avatars/u.jpg', 'sp_1'), null);
+    assert.equal(sanitizeImageFileId('https://evil.example/a.jpg', 'sp_1'), null);
+
+    const foreign = await itemFn.main({
+      action: 'createItem',
+      payload: { spaceId: 'sp_1', name: '酸奶', imageFileId: 'cloud://env.b/items/sp_other/victim.jpg' },
+    });
+    assert.equal(foreign.code, 0);
+    assert.equal(foreign.data.item.imageFileId, null);
+
+    // 旧数据里即使存了别处的 fileID，删除物品时也不会动它
+    mockDb._store.items[0].imageFileId = 'cloud://env.b/avatars/victim.jpg';
+    const del = await itemFn.main({ action: 'deleteItem', payload: { itemId: foreign.data.item._id } });
+    assert.equal(del.code, 0);
+    assert.deepEqual(deletedFiles, []);
+  });
+
+  it('spaceManager cleans custom locations on createSpace and checks space and tray names', async () => {
+    const mockDb = createMockCloudDb(baseSeed());
+    mockDb._riskyWords = ['违禁词'];
+    const { fnModule: spaceFn, secChecks } = loadCloudFunctionWithMockSdk(
+      'cloudfunctions/spaceManager/index.js',
+      mockDb,
+      'owner_1'
+    );
+
+    const riskyName = await spaceFn.main({ action: 'createSpace', payload: { name: '违禁词之家' } });
+    assert.equal(riskyName.message, UNSAFE);
+
+    const created = await spaceFn.main({
+      action: 'createSpace',
+      payload: {
+        name: '出租屋',
+        locations: [
+          { id: 'a', name: '这是一个超过十六个字的收纳格名称会被截断', trayTheme: 'hacker', extra: '<script>' },
+          { id: 'b', name: '   ' },
+        ],
+      },
+    });
+    assert.equal(created.code, 0);
+    assert.equal(created.data.space.locations.length, 1);
+    const loc = created.data.space.locations[0];
+    assert.equal(loc.name.length, 16);
+    assert.equal(loc.trayTheme, 'neutral');
+    assert.equal(loc.extra, undefined);
+
+    const riskyRename = await spaceFn.main({ action: 'renameSpace', payload: { spaceId: 'sp_1', name: '违禁词' } });
+    assert.equal(riskyRename.message, UNSAFE);
+
+    const checksBefore = secChecks.length;
+    const sameTrays = await spaceFn.main({
+      action: 'updateLocations',
+      payload: { spaceId: 'sp_1', locations: [{ id: 'fridge_chill', name: '冷藏', group: '冷鲜' }] },
+    });
+    assert.equal(sameTrays.code, 0);
+    assert.equal(secChecks.length, checksBefore, 'unchanged tray names should not be re-checked');
+
+    const riskyTray = await spaceFn.main({
+      action: 'updateLocations',
+      payload: { spaceId: 'sp_1', locations: [{ id: 'fridge_chill', name: '违禁词格' }] },
+    });
+    assert.equal(riskyTray.message, UNSAFE);
+  });
+
+  it('userCenter checks changed nicknames and barcodeLookup checks shared barcode names', async () => {
+    const mockDb = createMockCloudDb({ users: [], spaces: [], barcode_cache: [] });
+    mockDb._riskyWords = ['违禁词'];
+    const { fnModule: userFn } = loadCloudFunctionWithMockSdk('cloudfunctions/userCenter/index.js', mockDb, 'open_u');
+    const init = await userFn.main({ action: 'initProfile', payload: { nickName: '测试员' } });
+    assert.equal(init.code, 0);
+    const riskyNick = await userFn.main({ action: 'updateProfile', payload: { nickName: '违禁词' } });
+    assert.equal(riskyNick.message, UNSAFE);
+    const okNick = await userFn.main({ action: 'updateProfile', payload: { nickName: '小鲜' } });
+    assert.equal(okNick.code, 0);
+    assert.equal(okNick.data.user.nickName, '小鲜');
+
+    const { fnModule: barcodeFn } = loadCloudFunctionWithMockSdk('cloudfunctions/barcodeLookup/index.js', mockDb, 'open_u');
+    const riskyBarcode = await barcodeFn.main({
+      action: 'saveBarcodeCache',
+      payload: { barcode: '6900000000002', name: '违禁词饮料' },
+    });
+    assert.equal(riskyBarcode.message, UNSAFE);
+    assert.equal(mockDb._store.barcode_cache.length, 0);
+  });
+
+  it('ocrDate only accepts and deletes files under the ocr/ temp folder', async () => {
+    const { fnModule: ocrFn, deletedFiles } = loadCloudFunctionWithMockSdk(
+      'cloudfunctions/ocrDate/index.js',
+      createMockCloudDb({}),
+      'owner_1'
+    );
+    const { isOcrTempFile } = ocrFn._helpers;
+    assert.equal(isOcrTempFile('cloud://env.b/ocr/1700000000000_ab12cd.jpg'), true);
+    assert.equal(isOcrTempFile('cloud://env.b/items/sp_1/a.jpg'), false);
+    assert.equal(isOcrTempFile('cloud://env.b/ocr/../items/a.jpg'), false);
+
+    const res = await ocrFn.main({ action: 'recognize', payload: { fileID: 'cloud://env.b/items/sp_1/a.jpg' } });
+    assert.equal(res.code, -1);
+    assert.deepEqual(deletedFiles, []);
   });
 });

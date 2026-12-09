@@ -1,6 +1,13 @@
 import { CLOUD_ENV_ID } from '../constants/config';
 import { CloudResult } from '../models/types';
 
+/** 云函数内容安全拦截时返回的提示（与各云函数里的 UNSAFE_TEXT_MESSAGE 保持一致） */
+export const UNSAFE_TEXT_MESSAGE = '内容可能含敏感信息，请修改后再试';
+
+export function isUnsafeTextError(err: unknown): boolean {
+  return err instanceof Error && err.message === UNSAFE_TEXT_MESSAGE;
+}
+
 export function isCloudReady(): boolean {
   return Boolean(CLOUD_ENV_ID && typeof wx !== 'undefined' && wx.cloud);
 }
