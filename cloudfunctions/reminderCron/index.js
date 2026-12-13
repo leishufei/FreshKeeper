@@ -10,11 +10,11 @@ const MAX_LIMIT = 100;
 /** 与小程序端 constants/config.ts 保持一致的订阅消息模板 ID（通过云函数环境变量配置） */
 const SUBSCRIBE_TEMPLATE_ID = process.env.SUBSCRIBE_TEMPLATE_ID || '';
 
-/** 支持通过环境变量适配不同微信订阅消息模板的字段键名 */
-const KEY_ITEM = process.env.SUB_KEY_ITEM || 'thing1';
-const KEY_DATE = process.env.SUB_KEY_DATE || 'date2';
+/** 模板字段键名（按模板「详细内容」里的 {{xxx.DATA}}），可用环境变量覆盖 */
+const KEY_ITEM = process.env.SUB_KEY_ITEM || 'thing5';
+const KEY_DATE = process.env.SUB_KEY_DATE || 'time16';
 const KEY_SUMMARY = process.env.SUB_KEY_SUMMARY || 'thing3';
-const KEY_LOCATION = process.env.SUB_KEY_LOCATION || 'thing4';
+const KEY_LOCATION = process.env.SUB_KEY_LOCATION || 'thing10';
 
 /**
  * 点订阅消息打开哪个版本：formal 正式版（默认）/ trial 体验版 / developer 开发版。
@@ -48,6 +48,13 @@ function truncateThing(text, maxLen = 20) {
   if (str.length <= maxLen) return str;
   if (maxLen <= 1) return str.slice(0, maxLen);
   return `${str.slice(0, maxLen - 1)}…`;
+}
+
+/** 订阅消息 time/date 字段统一用「2026年12月13日」格式，两种字段类型都接受 */
+function formatSubscribeDate(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim());
+  if (!m) return String(ymd || '');
+  return `${m[1]}年${Number(m[2])}月${Number(m[3])}日`;
 }
 
 function isAllowedHttpsWebhook(rawUrl) {
@@ -300,7 +307,7 @@ exports.main = async () => {
           lang: 'zh_CN',
           data: {
             [KEY_ITEM]: { value: truncateThing(itemNames, 20) },
-            [KEY_DATE]: { value: first.effectiveExpireDate },
+            [KEY_DATE]: { value: formatSubscribeDate(first.effectiveExpireDate) },
             [KEY_SUMMARY]: { value: truncateThing(summaryText, 20) },
             [KEY_LOCATION]: { value: truncateThing(locationText, 20) },
           },
@@ -402,5 +409,6 @@ exports.main = async () => {
 exports._helpers = {
   getBeijingTimeParts,
   truncateThing,
+  formatSubscribeDate,
   isAllowedHttpsWebhook,
 };

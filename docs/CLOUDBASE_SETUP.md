@@ -82,8 +82,8 @@
 2. 右键 `cloudfunctions/reminderCron/config.json` → **「上传触发器」**，确认 7 位 Cron 为 `0 0 * * * * *`。
 3. 云开发控制台 → 云函数 → 各函数 → 函数配置：按上表改超时时间。
 4. 云开发控制台 → 云函数 → `reminderCron` → 函数配置 → 环境变量：
-   - `SUBSCRIBE_TEMPLATE_ID`（必填，与前端一致）
-   - `SUB_KEY_ITEM` / `SUB_KEY_DATE` / `SUB_KEY_SUMMARY` / `SUB_KEY_LOCATION`：按模板「详细内容」里的字段名填，默认 `thing1` / `date2` / `thing3` / `thing4`
+   - `SUBSCRIBE_TEMPLATE_ID`（必填，在云函数环境变量里配置，与前端一致）
+   - `SUB_KEY_ITEM` / `SUB_KEY_DATE` / `SUB_KEY_SUMMARY` / `SUB_KEY_LOCATION`：按模板「详细内容」里的字段名填，默认 `thing5` / `time16` / `thing3` / `thing10`（对应物品名称、过期日期、备注、位置）
    - `MINIPROGRAM_STATE`：用体验版测试提醒时填 `trial`（点消息打开体验版），正式发布后删掉或改成 `formal`
 5. 可选：`barcodeLookup` 环境变量 `BARCODE_API_URL`（外部 HTTPS 条码接口，未命中缓存时兜底并回写）。
 

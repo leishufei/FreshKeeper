@@ -1175,10 +1175,11 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
       const res1 = await cronFn.main();
       assert.equal(res1.sentCount, 1);
       assert.equal(sentMessages.length, 1);
-      assert.ok(sentMessages[0].data.thing1.value.length <= 20);
+      assert.ok(sentMessages[0].data.thing5.value.length <= 20);
+      assert.match(sentMessages[0].data.time16.value, /^\d{4}年\d{1,2}月\d{1,2}日$/);
       assert.ok(sentMessages[0].data.thing3.value.length <= 20);
-      assert.ok(sentMessages[0].data.thing4.value.length <= 20);
-      assert.match(sentMessages[0].data.thing4.value, /2个空间/);
+      assert.ok(sentMessages[0].data.thing10.value.length <= 20);
+      assert.match(sentMessages[0].data.thing10.value, /2个空间/);
       assert.equal(sentMessages[0].miniprogramState, 'formal');
       // Should include it_home + it_office_mine ONLY (excluding colleague_2 & muted space)
       assert.deepEqual(mockDb._store.notification_logs[0].itemIds.sort(), ['it_home', 'it_office_mine']);
@@ -1190,6 +1191,8 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
       assert.equal(res2.sentCount, 0);
       assert.equal(mockDb._store.users[0].subscribeQuota, 0);
       assert.equal(cronFn._helpers.isAllowedHttpsWebhook('https://169.254.169.254/meta'), false);
+      assert.equal(cronFn._helpers.formatSubscribeDate('2026-01-05'), '2026年1月5日');
+      assert.equal(cronFn._helpers.formatSubscribeDate('2026-12-13'), '2026年12月13日');
 
       // Verify >100 urgent items pagination
       const manyDb = createMockCloudDb({
