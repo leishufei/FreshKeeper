@@ -604,7 +604,7 @@ function buildSeedStore(): LocalStoreData {
     user: {
       _id: 'user_local_1',
       openid,
-      nickName: '鲜期主理人',
+      nickName: '新鲜主理人',
       avatarUrl: '',
       currentSpaceId: homeId,
       subscribeQuota: 5,
@@ -712,7 +712,7 @@ export const localDb = {
     const patch = typeof input === 'string' ? { nickName: input } : input || {};
     const nextNickName =
       patch.nickName !== undefined
-        ? String(patch.nickName || '').trim().slice(0, 24) || '鲜期主理人'
+        ? String(patch.nickName || '').trim().slice(0, 24) || '新鲜主理人'
         : store.user.nickName;
     const nextAvatarUrl =
       patch.avatarUrl !== undefined ? String(patch.avatarUrl || '') : store.user.avatarUrl || '';

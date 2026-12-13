@@ -804,7 +804,7 @@
   </fk-sheet>
 
   <!-- 新手引导：第一次打开 -->
-  <fk-sheet show="{{showGuide}}" title="欢迎使用鲜期管家" hasFooter="{{true}}" bind:close="finishGuide">
+  <fk-sheet show="{{showGuide}}" title="欢迎使用还新鲜吗" hasFooter="{{true}}" bind:close="finishGuide">
     <view class="guide">
       <image class="guide__illus" src="/assets/illus/mascot.svg" mode="aspectFit" />
       <view class="guide-step">

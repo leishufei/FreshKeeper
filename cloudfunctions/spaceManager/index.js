@@ -206,7 +206,7 @@ async function ensureUserRecord(openid, spaceId) {
   const now = Date.now();
   const newUser = {
     openid,
-    nickName: '鲜期用户',
+    nickName: '新鲜主理人',
     avatarUrl: '',
     currentSpaceId: spaceId,
     subscribeQuota: 0,

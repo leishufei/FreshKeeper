@@ -12,7 +12,7 @@
     "backgroundColor": "@bgColor",
     "backgroundTextStyle": "@bgTxtStyle",
     "navigationBarBackgroundColor": "@navBgColor",
-    "navigationBarTitleText": "鲜期管家",
+    "navigationBarTitleText": "还新鲜吗",
     "navigationBarTextStyle": "@navTxtStyle"
   },
   "tabBar": {

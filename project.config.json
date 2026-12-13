@@ -1,5 +1,5 @@
 {
-  "description": "鲜期管家 FreshKeeper 微信小程序工程配置",
+  "description": "还新鲜吗 FreshKeeper 微信小程序工程配置",
   "miniprogramRoot": "miniprogram/",
   "cloudfunctionRoot": "cloudfunctions/",
   "compileType": "miniprogram",

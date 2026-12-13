@@ -231,7 +231,7 @@ Page({
     previewCount: TRAY_PREVIEW_COUNT,
     loaded: false,
     currentOpenid: '',
-    currentNickName: '鲜期主理人',
+    currentNickName: '新鲜主理人',
     spaceId: '',
     spaceName: '我的小家',
     spaceType: 'family' as 'family' | 'shared' | 'personal',
@@ -473,7 +473,7 @@ Page({
       const space = profileRes.space;
       const spaceId = space._id || '';
       const openid = profileRes.user.openid;
-      const currentNickName = profileRes.user.nickName || '鲜期主理人';
+      const currentNickName = profileRes.user.nickName || '新鲜主理人';
 
       app.globalData.openid = openid;
       app.globalData.currentSpaceId = spaceId;

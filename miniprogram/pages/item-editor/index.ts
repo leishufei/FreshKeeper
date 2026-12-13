@@ -34,7 +34,7 @@ import { parsePositiveInt } from '../../utils/validator';
 Page({
   data: {
     editingItemId: '',
-    currentNickName: '鲜期主理人',
+    currentNickName: '新鲜主理人',
     spaceId: '',
     spaceName: '我的小家',
     spaceType: 'family' as 'family' | 'shared' | 'personal',
@@ -98,7 +98,7 @@ Page({
       const app = getApp<IAppOption>();
       const profile = await initUserProfile();
       app.globalData.openid = profile.user.openid;
-      const currentNickName = profile.user.nickName || '鲜期主理人';
+      const currentNickName = profile.user.nickName || '新鲜主理人';
 
       let existingItem: InventoryItem | null = null;
       if (query.id) {

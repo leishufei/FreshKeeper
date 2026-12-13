@@ -1,4 +1,4 @@
-# 鲜期管家 FreshKeeper
+# 还新鲜吗 FreshKeeper
 
 ![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg)

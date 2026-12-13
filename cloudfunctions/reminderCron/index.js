@@ -369,7 +369,7 @@ exports.main = async () => {
         .map((it) => `- [${it._spaceName}] ${it.name}（到期 ${it.effectiveExpireDate}）`);
       const okHook = await sendOptionalWebhook(
         webhookUrl,
-        `鲜期管家每日提醒：${summaryText}`,
+        `还新鲜吗每日提醒：${summaryText}`,
         detailLines
       );
       await db.collection('notification_logs').add({

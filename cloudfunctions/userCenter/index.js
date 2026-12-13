@@ -180,7 +180,7 @@ async function ensureUserAndSpace(openid, payload = {}) {
     const now = Date.now();
     const newUser = {
       openid,
-      nickName: String(payload.nickName || '鲜期用户').trim() || '鲜期用户',
+      nickName: String(payload.nickName || '新鲜主理人').trim() || '新鲜主理人',
       avatarUrl: String(payload.avatarUrl || ''),
       currentSpaceId: space._id,
       subscribeQuota: 0,
@@ -243,7 +243,7 @@ exports.main = async (event) => {
 
       case 'updateProfile': {
         const { user } = await ensureUserAndSpace(OPENID);
-        const nickName = String(payload.nickName || user.nickName || '鲜期用户').trim().slice(0, 24);
+        const nickName = String(payload.nickName || user.nickName || '新鲜主理人').trim().slice(0, 24);
         if (nickName !== user.nickName && !(await isTextSafe(OPENID, nickName))) {
           return fail(UNSAFE_TEXT_MESSAGE);
         }
@@ -253,14 +253,14 @@ exports.main = async (event) => {
 
         await db.collection('users').doc(user._id).update({
           data: {
-            nickName: nickName || '鲜期用户',
+            nickName: nickName || '新鲜主理人',
             avatarUrl,
             updatedAt,
           },
         });
 
         return ok({
-          user: { ...user, nickName: nickName || '鲜期用户', avatarUrl, updatedAt },
+          user: { ...user, nickName: nickName || '新鲜主理人', avatarUrl, updatedAt },
         });
       }
 
@@ -330,7 +330,7 @@ exports.main = async (event) => {
           return fail('请先填写有效的公网 https:// Webhook 地址');
         }
 
-        const title = '鲜期管家 Webhook 测试通知';
+        const title = '还新鲜吗 Webhook 测试通知';
         const content = `${title}\n当前空间通知通道连接正常，临期汇总将按设定整点推送到此地址。`;
         const isWeCom = webhookUrl.includes('qyapi.weixin.qq.com');
         const body = isWeCom

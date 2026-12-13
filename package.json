@@ -11,7 +11,7 @@
     "expiry-tracker",
     "freshkeeper"
   ],
-  "description": "鲜期管家 FreshKeeper - 日常物品有效期管理与微信临期提醒小程序",
+  "description": "还新鲜吗 FreshKeeper - 日常物品有效期管理与微信临期提醒小程序",
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/freshkeeper.test.js"

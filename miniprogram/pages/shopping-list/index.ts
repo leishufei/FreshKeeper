@@ -122,7 +122,7 @@ Page({
     const names = rows.slice(0, 6).map((r) => r.name).join('、');
     const more = rows.length > 6 ? ` 等 ${rows.length} 项` : '';
     return {
-      title: rows.length > 0 ? `帮忙买：${names}${more}` : '鲜期管家 · 待购清单',
+      title: rows.length > 0 ? `帮忙买：${names}${more}` : '还新鲜吗 · 待购清单',
       path: '/pages/shopping-list/index',
     };
   },
