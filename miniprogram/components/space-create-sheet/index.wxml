@@ -1,0 +1,49 @@
+<fk-sheet show="{{show}}" title="新建空间" subtitle="点一个模板就能直接创建" hasFooter="{{true}}" bind:close="onClose">
+  <text class="sc-label">选择模板</text>
+  <view class="sc-tpl-grid">
+    <view
+      wx:for="{{templates}}"
+      wx:key="id"
+      class="sc-tpl {{templateId === item.id ? 'sc-tpl--active' : ''}}"
+      data-id="{{item.id}}"
+      hover-class="is-pressed"
+      bindtap="onSelectTemplate"
+    >{{item.name}}</view>
+  </view>
+  <text class="sc-desc">{{templateDesc}}</text>
+
+  <text class="sc-label">空间名称</text>
+  <input
+    class="sc-input"
+    placeholder="如：9F茶水间冰箱"
+    value="{{name}}"
+    maxlength="{{nameMax}}"
+    cursor-spacing="120"
+    bindinput="onNameInput"
+  />
+
+  <view class="sc-label-row">
+    <text class="sc-label sc-label--inline">带上这些收纳格</text>
+    <text class="sc-count num">已选 {{pickedCount}}/{{zones.length}}，建好后还能再改</text>
+  </view>
+  <view class="sc-zone-list">
+    <view
+      wx:for="{{zones}}"
+      wx:key="id"
+      class="sc-zone {{item.picked ? 'sc-zone--on' : ''}}"
+      data-index="{{index}}"
+      hover-class="is-pressed"
+      bindtap="onToggleZone"
+    >
+      <view class="check-circle {{item.picked ? 'check-circle--on' : ''}}">{{item.picked ? '✓' : ''}}</view>
+      <view class="sc-zone__text">
+        <text class="sc-zone__name">{{item.name}}</text>
+        <text wx:if="{{item.subtitle}}" class="sc-zone__sub">{{item.subtitle}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view slot="footer">
+    <button class="btn-brand" loading="{{busy}}" bindtap="onCreate">创建并进入</button>
+  </view>
+</fk-sheet>

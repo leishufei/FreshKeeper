@@ -212,6 +212,7 @@ async function resolveOwnerName(openid) {
   try {
     const userRes = await db.collection('users').where({ openid }).limit(1).get();
     const nick = String(userRes.data?.[0]?.nickName || '').trim();
+    if (nick === '鲜期用户') return '新鲜主理人'; // 改名前的默认昵称
     return nick || '成员';
   } catch {
     return '成员';

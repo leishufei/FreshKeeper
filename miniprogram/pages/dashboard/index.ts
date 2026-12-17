@@ -5,8 +5,8 @@ import {
   FRESH_FOOD_PRESETS,
   getLocationName,
   getPresetsForTray,
+  adaptPresetForFreezer,
   getRecommendedFreezerExtendDays,
-  getSpaceTemplate,
   getZoneIconPath,
   guessPresetByName,
   inferTrayTheme,
@@ -15,11 +15,11 @@ import {
   resolveItemIconPath,
   resolveOpenedDays,
   resolvePresetLocationId,
-  SPACE_TEMPLATES,
   UNIT_OPTIONS,
   ZoneTone,
 } from '../../constants/presets';
 import {
+  FamilySpace,
   FreshPreset,
   InventoryItem,
   ItemOwnership,
@@ -42,7 +42,6 @@ import {
 } from '../../services/item.service';
 import { addShoppingItem } from '../../services/shopping.service';
 import {
-  createSpace,
   initUserProfile,
   listMySpaces,
   switchSpace,
@@ -64,9 +63,12 @@ import {
 import { parsePositiveInt } from '../../utils/validator';
 import { tapFeedback } from '../../utils/feedback';
 import { shortName, takePendingUndo, UNDO_DURATION_MS } from '../../utils/undo';
+import { takePendingBatchOpen } from '../../utils/nav-intent';
+import { setItemPeek } from '../../utils/item-peek';
 import { parseQuickItems } from '../../utils/parse';
 import { localDb } from '../../services/local-db';
 import { isCloudReady } from '../../services/cloud';
+import { invalidateProfileCache } from '../../services/profile-cache';
 
 interface TrayView {
   id: string;
@@ -220,6 +222,42 @@ function buildOverviewMessage(expired: number, expiring: number, fresh: number):
   return { msg: '', tone: 'empty' };
 }
 
+/** 首页快照：只在云端模式下存，用来冷启动秒开 */
+const DASH_SNAPSHOT_KEY = 'fk_dash_snapshot_v1';
+const DASH_SNAPSHOT_MAX_ITEMS = 300;
+
+interface DashboardSnapshot {
+  savedAt: number;
+  patch: Record<string, unknown>;
+  items: InventoryItem[];
+}
+
+function readDashboardSnapshot(): DashboardSnapshot | null {
+  if (!isCloudReady()) return null;
+  try {
+    const raw = wx.getStorageSync(DASH_SNAPSHOT_KEY) as DashboardSnapshot | '';
+    if (!raw || typeof raw !== 'object' || !raw.patch || !Array.isArray(raw.items)) return null;
+    return raw;
+  } catch (err) {
+    console.warn('读取首页快照失败', err);
+    return null;
+  }
+}
+
+function saveDashboardSnapshot(patch: Record<string, unknown>, items: InventoryItem[]) {
+  if (!isCloudReady()) return;
+  const snapshot: DashboardSnapshot = {
+    savedAt: Date.now(),
+    patch,
+    items: items.slice(0, DASH_SNAPSHOT_MAX_ITEMS),
+  };
+  wx.setStorage({
+    key: DASH_SNAPSHOT_KEY,
+    data: snapshot,
+    fail: (err) => console.warn('保存首页快照失败', err),
+  });
+}
+
 interface BatchPresetView extends FreshPreset {
   targetLocationName: string;
 }
@@ -233,7 +271,8 @@ Page({
     currentOpenid: '',
     currentNickName: '新鲜主理人',
     spaceId: '',
-    spaceName: '我的小家',
+    // 不放默认空间名：首次加载时标题不会先闪「我的小家」再跳成真实名字
+    spaceName: '',
     spaceType: 'family' as 'family' | 'shared' | 'personal',
     templateId: 'home' as SpaceTemplateId,
     locations: DEFAULT_LOCATIONS as StorageLocation[],
@@ -251,7 +290,7 @@ Page({
     /** 今天要处理（已过期 + 临期）总件数 */
     todayCount: 0,
     /** 临期先吃：可以吃的临期物品名 */
-    eatFirstText: '',
+    eatFirstMap: {} as Record<string, boolean>,
     /** 备份提醒（仅本地模式） */
     backupHint: '',
     /** 第一次进入：新手引导 */
@@ -295,10 +334,10 @@ Page({
 
     // Sheet 1: 空间切换 & 新建
     showSpaceModal: false,
+    spaceListLoading: false,
     spaceSummaries: [] as SpaceSummaryItem[],
-    newSpaceName: '',
-    spaceTemplates: SPACE_TEMPLATES,
-    newSpaceTemplateId: 'office' as SpaceTemplateId,
+    showCreateSpace: false,
+    spaceNames: [] as string[],
 
     // Sheet 2: +放入 3秒速录抽屉
     showQuickAddModal: false,
@@ -307,6 +346,7 @@ Page({
     quickPresets: [] as FreshPreset[],
     quickDurationOptions: QUICK_DURATION_OPTIONS,
     quickActiveDays: 7,
+    quickIsFreeze: false,
     quickExpirePreview: addDaysToYMD(formatDateYMD(), 7),
     quickName: '',
     quickCategoryId: 'daily',
@@ -349,6 +389,7 @@ Page({
   /** 在库物品全集：只在逻辑层用，不进 data，减少 setData 体积 */
   _allActiveItems: [] as InventoryItem[],
   _openTodayOnLoad: false,
+  _spaceModalOpenedAt: 0,
   _zoneObserver: null as WechatMiniprogram.IntersectionObserver | null,
 
   onLoad(query: Record<string, string | undefined>) {
@@ -374,9 +415,30 @@ Page({
       capsuleSpace: metrics.capsuleSpace,
       viewMode,
     });
+    this.applyDashboardSnapshot();
+  },
+
+  /** 冷启动先画上次的首页数据，云端数据回来后再覆盖，省掉首屏等待和「我的小家」默认标题闪一下 */
+  applyDashboardSnapshot() {
+    const snapshot = readDashboardSnapshot();
+    if (!snapshot) return;
+    this._allActiveItems = snapshot.items;
+    this._countAnimated = true;
+    const p = snapshot.patch;
+    this.setData(
+      {
+        ...p,
+        shownExpired: Number(p.expiredCount) || 0,
+        shownExpiring: Number(p.expiringCount) || 0,
+        shownFresh: Number(p.freshCount) || 0,
+      },
+      () => this.rebuildTrays()
+    );
   },
 
   async onShow() {
+    // 从录入页顶部切到「买菜速录」回来：直接打开速录抽屉（首页数据已在，不用等刷新）
+    if (takePendingBatchOpen()) this.onOpenBatchModal();
     await this.loadDashboard();
     // 从详情页「已用完 / 丢弃」返回时，补上撤销条
     const pendingUndo = takePendingUndo();
@@ -459,6 +521,8 @@ Page({
   },
 
   async onPullDownRefresh() {
+    // 下拉刷新时强制重新取用户资料，不用内存缓存
+    invalidateProfileCache();
     try {
       await this.loadDashboard();
     } finally {
@@ -494,35 +558,45 @@ Page({
       this._allActiveItems = summary.allActiveItems || [...summary.urgentItems, ...summary.freshItems];
       this.refreshBackupHint(summary.expiredCount + summary.expiringCount + summary.freshCount);
 
-      this.setData(
-        {
-          loaded: true,
-          currentOpenid: openid,
-          currentNickName,
-          spaceId,
-          spaceName: space.name,
-          spaceType: space.spaceType || 'family',
-          templateId: space.templateId || 'home',
-          locations,
-          subscribeQuota: profileRes.user.subscribeQuota,
-          expiredCount: summary.expiredCount,
-          expiringCount: summary.expiringCount,
-          freshCount: summary.freshCount,
-          totalCount: summary.expiredCount + summary.expiringCount + summary.freshCount,
-          overviewMsg: overview.msg,
-          overviewTone: overview.tone,
-          todayCount: summary.expiredCount + summary.expiringCount,
-          onlyMine,
-        },
-        () => {
-          this.rebuildTrays();
-          this.animateCounts(summary.expiredCount, summary.expiringCount, summary.freshCount);
-        }
-      );
+      const spaceChanged = Boolean(this.data.spaceId) && this.data.spaceId !== spaceId;
+      const patch = {
+        loaded: true,
+        currentOpenid: openid,
+        currentNickName,
+        spaceId,
+        spaceName: space.name,
+        spaceType: space.spaceType || 'family',
+        templateId: space.templateId || 'home',
+        locations,
+        subscribeQuota: profileRes.user.subscribeQuota,
+        expiredCount: summary.expiredCount,
+        expiringCount: summary.expiringCount,
+        freshCount: summary.freshCount,
+        totalCount: summary.expiredCount + summary.expiringCount + summary.freshCount,
+        overviewMsg: overview.msg,
+        overviewTone: overview.tone,
+        todayCount: summary.expiredCount + summary.expiringCount,
+        onlyMine,
+      };
+      this.setData(spaceChanged ? { ...patch, activeZoneId: '' } : patch, () => {
+        this.rebuildTrays();
+        this.animateCounts(summary.expiredCount, summary.expiringCount, summary.freshCount);
+        if (spaceChanged) this.resetZoneScroll();
+      });
+      saveDashboardSnapshot(patch, this._allActiveItems);
     } catch (err) {
       console.error('加载收纳格看板失败:', err);
       wx.showToast({ title: '加载数据失败，请重试', icon: 'none' });
     }
+  },
+
+  /** 换了空间后，分区胶囊横向滚动回到最左边 */
+  resetZoneScroll() {
+    const first = this.data.zoneAnchors[0];
+    if (!first) return;
+    this.setData({ zoneScrollIntoView: '' }, () => {
+      this.setData({ zoneScrollIntoView: `zc-${first.id}` });
+    });
   },
 
   rebuildTrays() {
@@ -615,15 +689,18 @@ Page({
       count: tray.totalCount,
     }));
 
-    // 临期先吃：还没过期、能吃的临期物品，按到期先后取前 3 个
-    const eatFirst: string[] = [];
+    // 临期先吃：还没过期、能吃的临期物品，按到期先后取前 3 个，直接标在「今天要处理」那排物品上
+    const eatFirstMap: Record<string, boolean> = {};
+    const eatFirstNames: string[] = [];
     for (const item of allActiveItems) {
-      if (eatFirst.length >= 3) break;
+      if (eatFirstNames.length >= 3) break;
       if (!EDIBLE_CATEGORY_IDS.has(item.categoryId)) continue;
       const days = getRemainingDays(item.effectiveExpireDate, today);
       if (days < 0) continue;
       if (getExpiryHealthStatus(days, item.remindDaysBefore ?? 1) !== 'expiring') continue;
-      if (!eatFirst.includes(item.name)) eatFirst.push(item.name);
+      if (eatFirstNames.includes(item.name)) continue;
+      eatFirstNames.push(item.name);
+      if (item._id) eatFirstMap[item._id] = true;
     }
 
     const activeZoneId =
@@ -637,7 +714,7 @@ Page({
         urgentItems,
         zoneAnchors,
         activeZoneId,
-        eatFirstText: eatFirst.join('、'),
+        eatFirstMap,
         expiryGroups: this.buildExpiryGroups(filteredItems, today),
       },
       () => this.observeZones()
@@ -829,38 +906,25 @@ Page({
     wx.navigateTo({ url: '/pages/inventory/index?focus=1' });
   },
 
-  onGoSearchAll() {
-    this.setData({ showSpaceModal: false });
-    wx.navigateTo({ url: '/pages/inventory/index?scope=all&focus=1' });
-  },
-
-  onGoHistory() {
-    wx.navigateTo({ url: '/pages/inventory/index?status=consumed' });
-  },
-
+  /** 顶部「+ 录入」直接进录入页；要一次放多件，在录入页顶部切到「买菜速录」 */
   onOpenAddMenu() {
-    wx.showActionSheet({
-      itemList: ['逐件录入（可扫码）', '买菜速录（一次放多件）'],
-      success: (res) => {
-        if (res.tapIndex === 0) {
-          this.onGoAddFull();
-        } else if (res.tapIndex === 1) {
-          this.onOpenBatchModal();
-        }
-      },
-    });
+    wx.navigateTo({ url: '/pages/item-editor/index?from=dashboard' });
   },
 
   // ---------- Sheet 1: 多空间切换 & 快速新建 ----------
   async onOpenSpaceModal() {
+    // 有上次的空间列表就先弹出来，后台再刷新；第一次打开也立即弹出并显示加载中
+    this.setData({ showSpaceModal: true, spaceListLoading: this.data.spaceSummaries.length === 0 });
+    this._spaceModalOpenedAt = Date.now();
     try {
       const res = await listMySpaces();
       this.setData({
-        showSpaceModal: true,
+        spaceListLoading: false,
         spaceSummaries: res.summaries.map((s) => ({ ...s, spaceId: s.space._id || '' })),
-        newSpaceName: '',
+        spaceNames: res.summaries.map((s) => s.space.name),
       });
     } catch (err) {
+      this.setData({ spaceListLoading: false });
       const message = err instanceof Error ? err.message : '加载空间列表失败';
       wx.showToast({ title: message, icon: 'none' });
     }
@@ -872,60 +936,48 @@ Page({
 
   async onSelectSpace(e: WechatMiniprogram.BaseEvent) {
     const id = String(e.currentTarget.dataset.id || '');
-    if (!id) return;
+    // 弹窗已关（收起动画中）或刚弹出就收到的点击一律不算，防止点 × 关闭时误切空间
+    if (!id || !this.data.showSpaceModal || Date.now() - this._spaceModalOpenedAt < 300) return;
+    if (id === this.data.spaceId) {
+      this.setData({ showSpaceModal: false });
+      return;
+    }
+    this.setData({ showSpaceModal: false });
+    wx.showLoading({ title: '切换中', mask: true });
     try {
       await switchSpace(id);
+      wx.hideLoading();
       this.setData({
-        showSpaceModal: false,
         activeGroup: '全部',
         statusFilter: 'all',
         expandedMap: {},
       });
       this.loadDashboard();
     } catch (err) {
+      wx.hideLoading();
       const message = err instanceof Error ? err.message : '切换空间失败';
       wx.showToast({ title: message, icon: 'none' });
     }
   },
 
-  onNewSpaceNameInput(e: WechatMiniprogram.Input) {
-    this.setData({ newSpaceName: e.detail.value });
+  onOpenCreateSpace() {
+    this.setData({ showSpaceModal: false, showCreateSpace: true });
   },
 
-  onSelectSpaceTemplate(e: WechatMiniprogram.BaseEvent) {
-    const id = String(e.currentTarget.dataset.id || 'office') as SpaceTemplateId;
-    this.setData({ newSpaceTemplateId: id });
+  onCloseCreateSpace() {
+    this.setData({ showCreateSpace: false });
   },
 
-  async onCreateQuickSpace() {
-    if (this.data.actionBusy) return;
-    const name = this.data.newSpaceName.trim();
-    if (!name) {
-      wx.showToast({ title: '请输入空间名称（如：公司茶水间）', icon: 'none' });
-      return;
-    }
-    this.setData({ actionBusy: true });
-    try {
-      const tpl = getSpaceTemplate(this.data.newSpaceTemplateId);
-      await createSpace({
-        name,
-        templateId: tpl.id,
-        spaceType: tpl.defaultSpaceType,
-      });
-      this.setData({
-        showSpaceModal: false,
-        activeGroup: '全部',
-        statusFilter: 'all',
-        expandedMap: {},
-      });
-      wx.showToast({ title: `已切换到「${name}」`, icon: 'none' });
-      this.loadDashboard();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : '创建空间失败';
-      wx.showToast({ title: message, icon: 'none' });
-    } finally {
-      this.setData({ actionBusy: false });
-    }
+  onSpaceCreated(e: WechatMiniprogram.CustomEvent<{ space: FamilySpace }>) {
+    const name = e.detail.space.name;
+    this.setData({
+      showCreateSpace: false,
+      activeGroup: '全部',
+      statusFilter: 'all',
+      expandedMap: {},
+    });
+    wx.showToast({ title: `已切换到「${name}」`, icon: 'none' });
+    this.loadDashboard();
   },
 
   onGoFamilyManage() {
@@ -947,7 +999,9 @@ Page({
     if (!loc) return;
 
     const presets = getPresetsForTray(loc, this.data.templateId);
-    const defaultDays = 7;
+    // 冷冻格默认按冷冻保存算：+3 月、提前 7 天提醒
+    const isFreeze = inferTrayTheme(loc) === 'freeze';
+    const defaultDays = isFreeze ? 90 : 7;
 
     this.setData(
       {
@@ -959,9 +1013,10 @@ Page({
         quickCategoryId: 'daily',
         quickIconKey: '',
         quickActiveDays: defaultDays,
+        quickIsFreeze: isFreeze,
         quickQty: 1,
         quickUnitIndex: 0,
-        quickRemindDays: 1,
+        quickRemindDays: isFreeze ? 7 : 1,
         quickOwnership: this.data.spaceType === 'shared' ? 'personal' : 'public',
       },
       () => this.refreshQuickPreview(defaultDays)
@@ -974,7 +1029,9 @@ Page({
 
   onQuickNameInput(e: WechatMiniprogram.Input) {
     const value = e.detail.value;
-    const matched = findPresetByName(value);
+    const found = findPresetByName(value);
+    const matched =
+      found && this.data.quickIsFreeze ? adaptPresetForFreezer(found, this.data.quickTargetLocationId) : found;
     if (matched) {
       const unitIndex = Math.max(0, UNIT_OPTIONS.indexOf(matched.defaultUnit));
       this.setData(
@@ -1433,6 +1490,7 @@ Page({
     const item = this.data.actionItem;
     if (!item || !item._id) return;
     this.onCloseActionSheet();
+    setItemPeek({ item, locations: this.data.locations, spaceType: this.data.spaceType });
     wx.navigateTo({ url: `/pages/item-detail/index?id=${item._id}` });
   },
 
@@ -1862,5 +1920,13 @@ Page({
 
   onGoAddFull() {
     wx.navigateTo({ url: '/pages/item-editor/index' });
+  },
+
+  /** 开启右上角「转发给朋友」：只分享小程序首页，不带任何物品或空间信息 */
+  onShareAppMessage() {
+    return {
+      title: '还新鲜吗 · 记下保质期，快过期时提醒你',
+      path: '/pages/dashboard/index',
+    };
   },
 });

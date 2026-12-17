@@ -32,6 +32,7 @@ import {
 import { parsePositiveInt } from '../../utils/validator';
 import { tapFeedback } from '../../utils/feedback';
 import { setPendingUndo, shortName } from '../../utils/undo';
+import { takeItemPeek } from '../../utils/item-peek';
 
 Page({
   data: {
@@ -64,7 +65,15 @@ Page({
   },
 
   onLoad(query: Record<string, string | undefined>) {
-    this.setData({ itemId: query.id || '' });
+    const itemId = query.id || '';
+    // 列表里已经有这件物品的数据：先直接显示，不等骨架，云端结果回来再刷新
+    const peek = takeItemPeek(itemId);
+    if (peek) {
+      const openid = getApp<IAppOption>().globalData.openid || '';
+      this.setData({ itemId, ...this.buildDetailView(peek.item, peek.locations, peek.spaceType, openid) });
+      return;
+    }
+    this.setData({ itemId });
   },
 
   onShow() {
@@ -84,6 +93,62 @@ Page({
     });
   },
 
+  /** 由物品数据推导出详情页要显示的全部字段（先显示的预览和云端结果共用） */
+  buildDetailView(item: InventoryItem, locations: StorageLocation[], spaceType: string | undefined, openid: string) {
+    const locationIndex = Math.max(
+      0,
+      locations.findIndex((l) => l.id === item.locationId)
+    );
+    const remainingDays = getRemainingDays(item.effectiveExpireDate);
+    const healthStatus = getExpiryHealthStatus(remainingDays, item.remindDaysBefore);
+    const remindStartDate = addDaysToYMD(
+      item.effectiveExpireDate,
+      -Math.max(0, item.remindDaysBefore)
+    );
+    const iconPath = item.imageFileId
+      ? item.imageFileId
+      : resolveItemIconPath({ iconKey: item.iconKey, iconPicked: item.iconPicked, name: item.name, categoryId: item.categoryId });
+
+    let ownerLabel = '';
+    if (spaceType === 'shared') {
+      ownerLabel =
+        item.ownership === 'public'
+          ? '公用'
+          : !openid || (item.ownerOpenid || item.createdBy) === openid
+          ? '我的'
+          : `@${item.ownerName || '成员'}`;
+    }
+
+    const resolvedTs = item.resolvedAt || item.updatedAt || 0;
+    const resolvedDateText = resolvedTs ? formatDateYMD(new Date(resolvedTs)) : '';
+    const freezerExtendDays = getRecommendedFreezerExtendDays(item);
+    const openedDays = resolveOpenedDays(item);
+    const openedDaysText = String(openedDays);
+    const openedMMDD = item.openedDate ? item.openedDate.slice(5) : '';
+
+    return {
+      item,
+      locations,
+      locationIndex,
+      locationName: getLocationName(item.locationId, locations),
+      categoryName: getCategoryName(item.categoryId),
+      iconPath,
+      ownerLabel,
+      canFreeze: canItemTransferToFreezer(item, locations),
+      freezerExtendDays,
+      remainingDays,
+      healthStatus,
+      remainingLabel: formatRemainingLong(remainingDays, item.remindDaysBefore).label,
+      lifeProgress: computeShelfLifeProgress(item.purchaseDate, item.effectiveExpireDate),
+      remindStartDate,
+      openedMMDD,
+      openedDays,
+      openedDaysText,
+      openPreviewDate: this.computeOpenPreview(item, openedDaysText),
+      resolvedDateText,
+    };
+  },
+
   async loadDetail() {
     try {
       const [{ item }, profile] = await Promise.all([
@@ -92,58 +157,8 @@ Page({
       ]);
       const spaceRes = await getCurrentSpace(item.spaceId);
       const locations = spaceRes.space.locations || DEFAULT_LOCATIONS;
-      const locationIndex = Math.max(
-        0,
-        locations.findIndex((l) => l.id === item.locationId)
-      );
-      const remainingDays = getRemainingDays(item.effectiveExpireDate);
-      const healthStatus = getExpiryHealthStatus(remainingDays, item.remindDaysBefore);
-      const remindStartDate = addDaysToYMD(
-        item.effectiveExpireDate,
-        -Math.max(0, item.remindDaysBefore)
-      );
-      const iconPath = item.imageFileId
-        ? item.imageFileId
-        : resolveItemIconPath({ iconKey: item.iconKey, iconPicked: item.iconPicked, name: item.name, categoryId: item.categoryId });
-
-      let ownerLabel = '';
-      if (spaceRes.space.spaceType === 'shared') {
-        const openid = profile.user.openid;
-        ownerLabel =
-          item.ownership === 'public'
-            ? '公用'
-            : !openid || (item.ownerOpenid || item.createdBy) === openid
-            ? '我的'
-            : `@${item.ownerName || '成员'}`;
-      }
-
-      const resolvedTs = item.resolvedAt || item.updatedAt || 0;
-      const resolvedDateText = resolvedTs ? formatDateYMD(new Date(resolvedTs)) : '';
-      const freezerExtendDays = getRecommendedFreezerExtendDays(item);
-      const openedDays = resolveOpenedDays(item);
-      const openedDaysText = String(openedDays);
-      const openedMMDD = item.openedDate ? item.openedDate.slice(5) : '';
-
       this.setData({
-        item,
-        locations,
-        locationIndex,
-        locationName: getLocationName(item.locationId, locations),
-        categoryName: getCategoryName(item.categoryId),
-        iconPath,
-        ownerLabel,
-        canFreeze: canItemTransferToFreezer(item, locations),
-        freezerExtendDays,
-        remainingDays,
-        healthStatus,
-        remainingLabel: formatRemainingLong(remainingDays, item.remindDaysBefore).label,
-        lifeProgress: computeShelfLifeProgress(item.purchaseDate, item.effectiveExpireDate),
-        remindStartDate,
-        openedMMDD,
-        openedDays,
-        openedDaysText,
-        openPreviewDate: this.computeOpenPreview(item, openedDaysText),
-        resolvedDateText,
+        ...this.buildDetailView(item, locations, spaceRes.space.spaceType, profile.user.openid),
         subscribeQuota: profile.user.subscribeQuota,
       });
     } catch {

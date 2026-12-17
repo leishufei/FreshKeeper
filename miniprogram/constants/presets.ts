@@ -46,6 +46,7 @@ export const DEFAULT_LOCATIONS: StorageLocation[] = [
 export const SPACE_TEMPLATES: SpaceTemplate[] = [
   {
     id: 'home',
+    defaultName: '我的家',
     name: '居家空间',
     desc: '冰箱、厨房柜、家庭药箱与化妆台',
     defaultSpaceType: 'family',
@@ -53,6 +54,7 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
   },
   {
     id: 'office',
+    defaultName: '公司茶水间',
     name: '公司茶水间',
     desc: '公共冷藏、速冻冰格与工位零食抽屉',
     defaultSpaceType: 'shared',
@@ -65,6 +67,7 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
   },
   {
     id: 'dorm',
+    defaultName: '宿舍',
     name: '宿舍 / 合租',
     desc: '合租公用冰箱、个人书桌与洗护收纳',
     defaultSpaceType: 'shared',
@@ -77,6 +80,7 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
   },
   {
     id: 'car',
+    defaultName: '车载备品',
     name: '车载 / 随身',
     desc: '车内饮品、后备箱备品与应急包',
     defaultSpaceType: 'personal',
@@ -88,6 +92,7 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
   },
   {
     id: 'custom',
+    defaultName: '新空间',
     name: '自定义空间',
     desc: '空白极简托盘，自由规划你的收纳位置',
     defaultSpaceType: 'personal',
@@ -97,6 +102,34 @@ export const SPACE_TEMPLATES: SpaceTemplate[] = [
     ],
   },
 ];
+
+/**
+ * 本地预览模式下每人最多可创建的空间数（0 = 不限，只算自己创建的，加入别人的不算）。
+ * 云端以 spaceManager 的环境变量 FREE_SPACE_LIMIT 为准。
+ */
+export const FREE_SPACE_LIMIT = 0;
+
+/**
+ * 微信提醒次数最多攒多少次。每日汇总一天最多发 1 条，30 次约够一个月；
+ * 云端 userCenter 的 SUBSCRIBE_QUOTA_MAX 与此保持一致。
+ */
+export const SUBSCRIBE_QUOTA_MAX = 30;
+
+/** 空间名称最长字数（新建与改名共用） */
+export const SPACE_NAME_MAX = 10;
+
+/** 按模板默认名生成不与已有空间重名的名称：我的家 → 我的家2 → 我的家3 */
+export function buildUniqueSpaceName(base: string, existingNames: string[]): string {
+  const taken = new Set((existingNames || []).map((n) => String(n || '').trim()));
+  const clean = String(base || '').trim().slice(0, SPACE_NAME_MAX) || '新空间';
+  if (!taken.has(clean)) return clean;
+  for (let i = 2; i < 100; i += 1) {
+    const suffix = String(i);
+    const candidate = clean.slice(0, SPACE_NAME_MAX - suffix.length) + suffix;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return clean;
+}
 
 export const DEFAULT_CATEGORIES: CategoryItem[] = [
   { id: 'veggie_fruit', name: '蔬菜水果', icon: '' },
@@ -623,11 +656,40 @@ export function getZoneIconPath(tone: ZoneTone, loc?: { iconKey?: string; name?:
   return getZoneIconFile(resolveZoneIconKey(loc || {}, tone), tone);
 }
 
+/** 本来就冻着放的，或有冷冻保存天数的预设 */
+export function isFreezablePreset(preset: FreshPreset): boolean {
+  return (
+    preset.defaultLocationId === 'fridge_freeze' ||
+    (typeof preset.freezerExtendDays === 'number' && preset.freezerExtendDays > 0)
+  );
+}
+
+/** 放进冷冻格时用的预设：保质期换成冷冻保存天数，提前 7 天提醒，目标位置就是这个冷冻格 */
+export function adaptPresetForFreezer(preset: FreshPreset, freezerLocationId: string): FreshPreset {
+  if (preset.defaultLocationId === 'fridge_freeze') {
+    return { ...preset, defaultLocationId: freezerLocationId };
+  }
+  const days = typeof preset.freezerExtendDays === 'number' && preset.freezerExtendDays > 0 ? preset.freezerExtendDays : preset.shelfLifeDays;
+  return {
+    ...preset,
+    defaultLocationId: freezerLocationId,
+    shelfLifeDays: days,
+    remindDaysBefore: Math.max(preset.remindDaysBefore, 7),
+  };
+}
+
 export function getPresetsForTray(
   location?: StorageLocation,
   templateId?: SpaceTemplateId
 ): FreshPreset[] {
   const theme = location ? inferTrayTheme(location) : 'neutral';
+  if (theme === 'freeze' && location) {
+    // 冷冻格只推荐能冻的东西，保质期按冷冻算（巴氏奶、燕麦奶这类不该出现在这里）
+    return FRESH_FOOD_PRESETS.filter(isFreezablePreset)
+      .map((preset) => adaptPresetForFreezer(preset, location.id))
+      .sort((a, b) => Number(b.scenes?.includes(templateId || 'home')) - Number(a.scenes?.includes(templateId || 'home')))
+      .slice(0, 8);
+  }
   const scored = FRESH_FOOD_PRESETS.map((preset) => {
     let score = 0;
     if (location && preset.defaultLocationId === location.id) score += 4;

@@ -1,5 +1,5 @@
 import { DEFAULT_REMIND_HOUR } from '../../constants/config';
-import { getCategoryName, getSpaceTypeLabel } from '../../constants/presets';
+import { getCategoryName, getSpaceTypeLabel, SUBSCRIBE_QUOTA_MAX } from '../../constants/presets';
 import { FamilySpace, MonthlyStats, NotificationLog } from '../../models/types';
 import { isCloudReady } from '../../services/cloud';
 import { getMonthlyStats, importLocalBundle, listItems } from '../../services/item.service';
@@ -15,6 +15,7 @@ import {
 import { requestAndAccumulateSubscribeQuota } from '../../services/subscribe.service';
 import { getCurrentYearMonth } from '../../utils/date';
 import { deleteCloudFileSafe, persistLocalImage } from '../../utils/media';
+import { invalidateProfileCache } from '../../services/profile-cache';
 
 const HOURS = Array.from({ length: 15 }, (_, idx) => `${idx + 7 < 10 ? `0${idx + 7}` : idx + 7}:00`);
 
@@ -101,6 +102,7 @@ Page({
     hours: HOURS,
     hourIndex: DEFAULT_REMIND_HOUR - 7,
     subscribeQuota: 0,
+    quotaMax: SUBSCRIBE_QUOTA_MAX,
     webhookUrl: '',
     mutedSpaceIds: [] as string[],
     spaceRemindRows: [] as SpaceRemindRow[],
@@ -128,11 +130,18 @@ Page({
     busy: false,
   },
 
+  onLoad() {
+    // Cloud mode is known before the profile loads; set it now so cloud-only labels never flash.
+    this.setData({ isCloud: isCloudReady() });
+  },
+
   onShow() {
     this.loadProfile();
   },
 
   async onPullDownRefresh() {
+    // 下拉刷新时强制重新取用户资料，不用内存缓存
+    invalidateProfileCache();
     try {
       await this.loadProfile();
     } finally {
@@ -185,7 +194,11 @@ Page({
     const cv = stats.consumedValue || 0;
     const dv = stats.discardedValue || 0;
     const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-    const valueText = cv > 0 || dv > 0 ? `本月及时用完 ¥${fmt(cv)} · 浪费 ¥${fmt(dv)}` : '';
+    // 只显示有金额的那一半：丢弃的东西没填价格时，不写「浪费 ¥0」误导人
+    const valueParts: string[] = [];
+    if (cv > 0) valueParts.push(`本月及时用完 ¥${fmt(cv)}`);
+    if (dv > 0) valueParts.push(`浪费 ¥${fmt(dv)}`);
+    const valueText = valueParts.join(' · ');
     const wasteCategoryRows: WasteCategoryView[] = (stats.wasteByCategory || [])
       .slice(0, 4)
       .map((c) => ({
@@ -194,7 +207,10 @@ Page({
         consumedCount: c.consumedCount,
         discardedCount: c.discardedCount,
       }));
-    return { timelyRateText, ringDeg, ringTone, trendBars, wasteCategoryRows, trendCaption, valueText };
+    // 有记录的月份不到 2 个时，趋势图只有一根柱子加一排空柱，没意义，先不显示
+    const dataMonths = trendBars.filter((b) => b.barTone !== 'before').length;
+    const visibleTrendBars = firstYm && dataMonths >= 2 ? trendBars : [];
+    return { timelyRateText, ringDeg, ringTone, trendBars: visibleTrendBars, wasteCategoryRows, trendCaption, valueText };
   },
 
   async loadProfile() {
@@ -500,6 +516,10 @@ Page({
   },
 
   async onAddQuota() {
+    if (this.data.subscribeQuota >= SUBSCRIBE_QUOTA_MAX) {
+      wx.showToast({ title: `已攒满 ${SUBSCRIBE_QUOTA_MAX} 次，够用约一个月`, icon: 'none' });
+      return;
+    }
     const res = await requestAndAccumulateSubscribeQuota(true);
     if (res.accepted) {
       const nextQuota =
@@ -529,7 +549,7 @@ Page({
 
   onMigrateLocalToCloud() {
     if (!this.data.isCloud || this.data.busy) return;
-    const bundle = localDb.exportLocalBundle();
+    const bundle = localDb.exportLocalBundle({ excludeSamples: true });
     wx.showModal({
       title: '迁移本机数据到云端',
       content: `将本机 ${bundle.spaces.length} 个空间、${bundle.items.length} 条物品与 ${bundle.shoppingList.length} 条待购记录导入云端（自动去重），确认继续？`,
@@ -538,6 +558,8 @@ Page({
         this.setData({ busy: true });
         try {
           const out = await importLocalBundle(bundle);
+          localDb.markLocalMigrated();
+          this.setData({ hasLocalData: false });
           wx.showToast({
             title: `导入 ${out.importedItems} 物品/${out.importedShopping} 待购`,
             icon: 'none',

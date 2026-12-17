@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "空间与收纳格",
   "usingComponents": {
-    "privacy-popup": "/components/privacy-popup/index"
+    "privacy-popup": "/components/privacy-popup/index",
+    "space-create-sheet": "/components/space-create-sheet/index"
   }
 }

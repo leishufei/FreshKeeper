@@ -13,6 +13,9 @@ const DEFAULT_LOCATIONS = [
   { id: 'vanity', name: '洗漱化妆台', icon: '妆', sortOrder: 5, group: '药妆', trayTheme: 'clean', subtitle: '开封护肤' },
 ];
 
+/** 微信提醒次数最多攒多少次（与小程序 presets.SUBSCRIBE_QUOTA_MAX 一致） */
+const SUBSCRIBE_QUOTA_MAX = 30;
+
 function ok(data) {
   return { code: 0, message: 'ok', data };
 }
@@ -157,10 +160,16 @@ async function createDefaultSpace(openid) {
   return { _id: spaceRes._id, ...spaceData };
 }
 
+/** 旧品牌「鲜期管家」时期的默认昵称，视为没设置过 */
+const LEGACY_DEFAULT_NICKNAME = '鲜期用户';
+const DEFAULT_NICKNAME = '新鲜主理人';
+
 function normalizeUser(user) {
   const remindConfig = user.remindConfig || {};
+  const nick = String(user.nickName || '').trim();
   return {
     ...user,
+    nickName: !nick || nick === LEGACY_DEFAULT_NICKNAME ? DEFAULT_NICKNAME : nick,
     remindConfig: {
       enabled: remindConfig.enabled !== false,
       remindHour: Number.isFinite(Number(remindConfig.remindHour)) ? Number(remindConfig.remindHour) : 8,
@@ -207,6 +216,16 @@ async function ensureUserAndSpace(openid, payload = {}) {
       }
     } catch {
       space = null;
+    }
+  }
+
+  if (user.nickName === LEGACY_DEFAULT_NICKNAME) {
+    // 顺手把旧默认昵称写回成新的，成员列表、物品归属里也就跟着变了
+    try {
+      await db.collection('users').doc(user._id).update({ data: { nickName: DEFAULT_NICKNAME } });
+      user = { ...user, nickName: DEFAULT_NICKNAME };
+    } catch {
+      // 写回失败不影响读取，normalizeUser 仍会显示新默认名
     }
   }
 
@@ -298,7 +317,12 @@ exports.main = async (event) => {
       case 'addSubscribeQuota': {
         const { user } = await ensureUserAndSpace(OPENID);
         const rawDelta = Number(payload.delta);
-        const delta = Number.isFinite(rawDelta) ? Math.max(1, Math.min(20, Math.floor(rawDelta))) : 1;
+        const wanted = Number.isFinite(rawDelta) ? Math.max(1, Math.min(20, Math.floor(rawDelta))) : 1;
+        const current = Number(user.subscribeQuota) || 0;
+        const delta = Math.min(wanted, SUBSCRIBE_QUOTA_MAX - current);
+        if (delta <= 0) {
+          return ok({ subscribeQuota: current, capped: true });
+        }
 
         await db.collection('users').doc(user._id).update({
           data: {

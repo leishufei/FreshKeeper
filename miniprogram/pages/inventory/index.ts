@@ -20,6 +20,8 @@ import {
   getExpiryHealthStatus,
   getRemainingDays,
 } from '../../utils/date';
+import { invalidateProfileCache } from '../../services/profile-cache';
+import { setItemPeek } from '../../utils/item-peek';
 
 type GridBadgeHealth = ExpiryHealthStatus | 'archived-consumed' | 'archived-discarded';
 
@@ -42,10 +44,14 @@ const VIEW_MODE_STORAGE_KEY = 'fk_inventory_view_mode';
 Page({
   data: {
     loaded: false,
+    /** 换范围/状态/只看我的时重新拉数据，期间显示骨架，不显示「共 0 项」或旧数据 */
+    loading: true,
+    /** 2 个以上空间才在搜索框下面显示「当前空间 / 全部空间」 */
+    spaceCount: 1,
     searchFocus: false,
     currentOpenid: '',
     spaceId: '',
-    spaceName: '我的小家',
+    spaceName: '',
     spaceType: 'family' as 'family' | 'shared' | 'personal',
     scope: 'current' as 'current' | 'all',
     // 查找页以「找东西、看到期」为主，默认列表视图（按临期优先排序）
@@ -69,6 +75,8 @@ Page({
       { id: 'fresh', label: '新鲜' },
     ],
     sortOptions: ['临期优先', '最新录入', '名称排序'],
+    /** 列表模式顶部提示跟着排序方式走 */
+    sortHints: ['按到期先后排列', '按录入时间排列', '按名称排列'],
     sortIndex: 0,
     activeHealth: 'all' as 'all' | ExpiryHealthStatus,
     activeStatus: 'active' as ItemStatus,
@@ -121,7 +129,8 @@ Page({
   },
 
   onShow() {
-    this.loadInventory();
+    // 已经加载过就静默刷新，不闪骨架
+    this.loadInventory(this.data.loaded);
   },
 
   onHide() {
@@ -137,6 +146,8 @@ Page({
   },
 
   async onPullDownRefresh() {
+    // 下拉刷新时强制重新取用户资料，不用内存缓存
+    invalidateProfileCache();
     try {
       await this.loadInventory();
     } finally {
@@ -144,7 +155,8 @@ Page({
     }
   },
 
-  async loadInventory() {
+  async loadInventory(silent = false) {
+    if (!silent) this.setData({ loading: true });
     try {
       const app = getApp<IAppOption>();
       const profile = await initUserProfile();
@@ -161,14 +173,15 @@ Page({
           status: this.data.activeStatus,
           onlyMine: this.data.onlyMine,
         }),
-        this.data.scope === 'all' ? listMySpaces() : Promise.resolve(null),
+        // 也用来判断要不要显示范围切换，和另外两个请求并行，不加等待时间
+        listMySpaces().catch(() => null),
       ]);
       const spaceLocations = spaceRes.space.locations || DEFAULT_LOCATIONS;
       const locations = [{ id: 'all', name: '全部格子', icon: '', sortOrder: 0 }, ...spaceLocations];
       const spaceLocationMap: Record<string, StorageLocation[]> = {};
       const mergedLocs: StorageLocation[] = [...spaceLocations];
       const seenLocIds = new Set<string>(spaceLocations.map((l) => l.id));
-      if (spacesRes && Array.isArray(spacesRes.spaces)) {
+      if (this.data.scope === 'all' && spacesRes && Array.isArray(spacesRes.spaces)) {
         for (const sp of spacesRes.spaces) {
           const spLocs = sp.locations || DEFAULT_LOCATIONS;
           if (sp._id) spaceLocationMap[sp._id] = spLocs;
@@ -184,6 +197,8 @@ Page({
       this.setData(
         {
           loaded: true,
+          loading: false,
+          spaceCount: spacesRes && Array.isArray(spacesRes.spaces) ? spacesRes.spaces.length : this.data.spaceCount,
           currentOpenid: openid,
           spaceId,
           spaceName: spaceRes.space.name,
@@ -197,6 +212,7 @@ Page({
         () => this.applyFilter()
       );
     } catch (err) {
+      this.setData({ loading: false, loaded: true });
       const message = err instanceof Error ? err.message : '加载物品库失败';
       wx.showToast({ title: message, icon: 'none' });
     }
@@ -260,10 +276,10 @@ Page({
   },
 
   onResetFilters() {
-    const needReload = this.data.scope !== 'current' || this.data.onlyMine;
+    // 查找范围在搜索框下面单独切换，不算筛选条件，重置时保留
+    const needReload = this.data.onlyMine;
     this.setData(
       {
-        scope: 'current',
         onlyMine: false,
         sortIndex: 0,
         activeHealth: 'all',
@@ -282,11 +298,11 @@ Page({
       clearTimeout(this._searchTimer);
       this._searchTimer = null;
     }
-    const needReload = this.data.scope !== 'current' || this.data.onlyMine;
+    // 查找范围在搜索框下面单独切换，不算筛选条件，重置时保留
+    const needReload = this.data.onlyMine;
     this.setData(
       {
         keyword: '',
-        scope: 'current',
         onlyMine: false,
         sortIndex: 0,
         activeHealth: 'all',
@@ -302,9 +318,7 @@ Page({
 
   onRemoveFilterTag(e: WechatMiniprogram.BaseEvent) {
     const key = String(e.currentTarget.dataset.key || '');
-    if (key === 'scope') {
-      this.setData({ scope: 'current', activeLocationId: 'all' }, () => this.loadInventory());
-    } else if (key === 'onlyMine') {
+    if (key === 'onlyMine') {
       this.setData({ onlyMine: false }, () => this.loadInventory());
     } else if (key === 'sort') {
       this.setData({ sortIndex: 0 }, () => this.applyFilter());
@@ -430,9 +444,6 @@ Page({
     }
 
     const activeFilterTags: FilterTag[] = [];
-    if (scope === 'all') {
-      activeFilterTags.push({ key: 'scope', label: '全部空间' });
-    }
     if (onlyMine) {
       activeFilterTags.push({ key: 'onlyMine', label: '只看我的' });
     }
@@ -466,12 +477,22 @@ Page({
       this.toggleSelect(id);
       return;
     }
+    this.peekItem(id);
     wx.navigateTo({ url: `/pages/item-detail/index?id=${id}` });
+  },
+
+  /** 把列表里已有的物品数据交给详情页先显示 */
+  peekItem(id: string) {
+    const item = this.data.items.find((i) => i._id === id);
+    if (!item) return;
+    const locations = this.data.spaceLocationMap[item.spaceId] || this.data.spaceLocations;
+    setItemPeek({ item, locations, spaceType: this.data.scope === 'all' ? undefined : this.data.spaceType });
   },
 
   onTapItemCard(e: WechatMiniprogram.CustomEvent) {
     const item = e.detail.item as InventoryItem;
     if (!item || !item._id) return;
+    this.peekItem(item._id);
     wx.navigateTo({
       url: `/pages/item-detail/index?id=${item._id}`,
     });

@@ -30,6 +30,33 @@
   font-weight: 600;
 }
 
+/* 顶部「逐件录入 / 买菜速录」切换 */
+.mode-switch {
+  display: flex;
+  padding: 4rpx;
+  margin-bottom: 18rpx;
+  border-radius: 14rpx;
+  background-color: var(--bg-muted);
+}
+
+.mode-switch__opt {
+  flex: 1;
+  height: 64rpx;
+  line-height: 64rpx;
+  text-align: center;
+  border-radius: 10rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.mode-switch__opt--on {
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-weight: 600;
+  box-shadow: 0 2rpx 6rpx rgba(17, 24, 39, 0.06);
+}
+
 .preset-card {
   margin-bottom: 18rpx;
 }
@@ -56,6 +83,17 @@
 .preset-scroll {
   width: 100%;
   white-space: nowrap;
+}
+
+.preset-loading {
+  display: flex;
+  gap: 12rpx;
+}
+
+.preset-chip-skeleton {
+  width: 150rpx;
+  height: 64rpx;
+  border-radius: 999rpx;
 }
 
 .preset-chip {

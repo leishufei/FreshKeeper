@@ -22,6 +22,7 @@ import { getCurrentSpace, initUserProfile, listMySpaces } from '../../services/s
 import { requestAndAccumulateSubscribeQuota } from '../../services/subscribe.service';
 import { parsePositiveInt } from '../../utils/validator';
 import { tapFeedback } from '../../utils/feedback';
+import { invalidateProfileCache } from '../../services/profile-cache';
 
 interface ShoppingRowView extends ShoppingItem {
   locationName: string;
@@ -81,6 +82,8 @@ function buildSuggestion(name: string): NameSuggestion {
 Page({
   data: {
     loaded: false,
+    /** 首次加载或切换「当前空间 / 全部空间汇总」时显示骨架，不停着旧数据 */
+    listLoading: true,
     spaceId: '',
     spaceName: '我的小家',
     scope: 'current' as 'current' | 'all',
@@ -112,6 +115,9 @@ Page({
     editShelfLifeText: '7',
   },
 
+  /** 汇总模式下用户手动选过添加目标空间 */
+  _targetSpacePicked: false,
+
   onShow() {
     this.loadList();
   },
@@ -137,6 +143,8 @@ Page({
   },
 
   async onPullDownRefresh() {
+    // 下拉刷新时强制重新取用户资料，不用内存缓存
+    invalidateProfileCache();
     try {
       await this.loadList();
     } finally {
@@ -169,8 +177,9 @@ Page({
         }
       }
 
+      // 汇总模式下添加的默认目标是当前空间；用户手动选过才沿用他选的
       let targetSpaceIndex = this.data.targetSpaceIndex;
-      if (targetSpaceIndex < 0 || targetSpaceIndex >= spaces.length) {
+      if (!this._targetSpacePicked || targetSpaceIndex < 0 || targetSpaceIndex >= spaces.length) {
         targetSpaceIndex = Math.max(0, spaces.findIndex((s) => s._id === spaceId));
       }
 
@@ -200,6 +209,7 @@ Page({
 
       this.setData({
         loaded: true,
+        listLoading: false,
         frequentNames,
         spaceId,
         spaceName: spaceRes.space.name,
@@ -213,6 +223,7 @@ Page({
         checkedList: mapped.filter((i) => i.checked),
       });
     } catch (err) {
+      this.setData({ listLoading: false, loaded: true });
       const message = err instanceof Error ? err.message : '加载待购清单失败';
       wx.showToast({ title: message, icon: 'none' });
     }
@@ -221,10 +232,11 @@ Page({
   onScopeChange(e: WechatMiniprogram.BaseEvent) {
     const scope = String(e.currentTarget.dataset.scope || 'current') as 'current' | 'all';
     if (scope === this.data.scope) return;
-    this.setData({ scope }, () => this.loadList());
+    this.setData({ scope, listLoading: true }, () => this.loadList());
   },
 
   onTargetSpaceChange(e: WechatMiniprogram.PickerChange) {
+    this._targetSpacePicked = true;
     this.setData({ targetSpaceIndex: Number(e.detail.value) });
   },
 

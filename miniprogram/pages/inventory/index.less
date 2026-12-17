@@ -439,8 +439,9 @@
 
 .grid-card__check {
   position: absolute;
+  /* 放左下角，避免盖住左上角的位置标签 */
   left: 14rpx;
-  top: 14rpx;
+  bottom: 10rpx;
   background-color: var(--bg-surface);
 }
 
@@ -501,4 +502,23 @@
 
 .select-spacer {
   height: 220rpx;
+}
+
+/* 查找范围：2 个以上空间时显示在搜索框下面 */
+.scope-bar {
+  display: flex;
+  margin-bottom: 16rpx;
+}
+
+/* 重新加载时的骨架 */
+.list-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+  margin-top: 8rpx;
+}
+
+.list-skeleton__row {
+  height: 128rpx;
+  border-radius: 24rpx;
 }

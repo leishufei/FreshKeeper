@@ -7,7 +7,7 @@
     <view class="nav-inner" style="height: {{navInnerHeight}}px; padding-right: {{capsuleSpace}}px;">
       <view class="space-pill" hover-class="is-pressed" bindtap="onOpenSpaceModal">
         <image class="space-pill__logo" src="/assets/illus/mascot.svg" mode="aspectFit" />
-        <text class="space-pill__name">{{spaceName}}</text>
+        <text class="space-pill__name">{{spaceName || '加载中'}}</text>
         <text class="space-pill__arrow">▾</text>
       </view>
     </view>
@@ -39,7 +39,8 @@
       </block>
       <view wx:else class="fresh-bar__seg fresh-bar__seg--empty" style="flex: 1;" />
     </view>
-    <view wx:if="{{loaded && overviewMsg}}" class="overview-msg-row">
+    <!-- 有要处理的物品时，下面「今天要处理」已经说清楚了，不再重复一句状态文案 -->
+    <view wx:if="{{loaded && overviewMsg && urgentItems.length === 0}}" class="overview-msg-row">
       <image wx:if="{{overviewTone === 'fresh'}}" class="overview-mascot" src="/assets/illus/mascot.svg" mode="aspectFit" />
       <text class="overview-msg overview-msg--{{overviewTone}}">{{overviewMsg}}</text>
     </view>
@@ -79,10 +80,6 @@
         <text class="urgent-title num">今天要处理 {{todayCount}} 件</text>
         <view class="pill-btn pill-btn--sm pill-btn--brand" hover-class="is-pressed" bindtap="onOpenTodaySheet">批量处理</view>
       </view>
-      <view wx:if="{{eatFirstText}}" class="eat-first" hover-class="is-pressed" bindtap="onOpenTodaySheet">
-        <text class="eat-first__tag">临期先吃</text>
-        <text class="eat-first__names">{{eatFirstText}}</text>
-      </view>
       <scroll-view scroll-x class="urgent-scroll" enhanced show-scrollbar="{{false}}">
         <view
           wx:for="{{urgentItems}}"
@@ -95,7 +92,10 @@
           <image class="urgent-chip__img" src="{{item.iconPath}}" mode="{{item.imageFileId ? 'aspectFill' : 'aspectFit'}}" />
           <view class="urgent-chip__info">
             <text class="urgent-chip__name">{{item.name}}</text>
-            <text class="urgent-chip__badge num">{{item.badgeText}}</text>
+            <view class="urgent-chip__meta">
+              <text class="urgent-chip__badge num">{{item.badgeText}}</text>
+              <text wx:if="{{eatFirstMap[item._id]}}" class="urgent-chip__eat">先吃</text>
+            </view>
           </view>
         </view>
       </scroll-view>
@@ -215,9 +215,6 @@
           </fk-swipe-row>
         </view>
       </view>
-      <view class="history-entry-wrap">
-        <view class="text-link" hover-class="is-pressed" bindtap="onGoHistory">查看已用完 / 已丢弃记录 ›</view>
-      </view>
     </block>
     <view wx:else class="empty-state">
       <image class="empty-state__illus" src="/assets/illus/empty-fridge.svg" mode="aspectFit" />
@@ -312,10 +309,6 @@
         </view>
       </view>
     </block>
-
-    <view class="history-entry-wrap">
-      <view class="text-link" hover-class="is-pressed" bindtap="onGoHistory">查看已用完 / 已丢弃记录 ›</view>
-    </view>
   </block>
   <view wx:elif="{{loaded}}" class="empty-state">
     <block wx:if="{{statusFilter !== 'all'}}">
@@ -356,14 +349,18 @@
     </view>
   </view>
 
-  <!-- Sheet 1: 切换空间 & 新建空间 -->
+  <!-- Sheet 1: 切换空间（新建空间走共用的 space-create-sheet） -->
   <fk-sheet
     show="{{showSpaceModal}}"
     title="切换空间"
     hasFooter="{{true}}"
     bind:close="onCloseSpaceModal"
   >
-    <view class="space-list">
+    <view wx:if="{{spaceListLoading}}" class="space-list">
+      <view class="skeleton-block space-row-skeleton" />
+      <view class="skeleton-block space-row-skeleton" />
+    </view>
+    <view wx:else class="space-list">
       <view
         wx:for="{{spaceSummaries}}"
         wx:key="spaceId"
@@ -383,37 +380,18 @@
       </view>
     </view>
 
-    <view class="search-all-wrap">
-      <view class="pill-btn" hover-class="is-pressed" bindtap="onGoSearchAll">在全部空间中查找</view>
-    </view>
-
-    <view class="sheet-divider" />
-    <text class="sheet-sub-title">新建独立空间（家里 / 公司冰箱 / 车内）</text>
-    <input
-      class="sheet-input"
-      placeholder="起个名字，如：9F茶水间冰箱、车载备品"
-      value="{{newSpaceName}}"
-      cursor-spacing="120"
-      bindinput="onNewSpaceNameInput"
-    />
-    <scroll-view scroll-x class="tpl-scroll">
-      <view
-        wx:for="{{spaceTemplates}}"
-        wx:key="id"
-        class="tpl-chip {{newSpaceTemplateId === item.id ? 'tpl-chip--active' : ''}}"
-        data-id="{{item.id}}"
-        hover-class="is-pressed"
-        bindtap="onSelectSpaceTemplate"
-      >
-        {{item.name}}
-      </view>
-    </scroll-view>
-
     <view slot="footer" class="btn-row">
       <button class="btn-outline" bindtap="onGoFamilyManage">管理与邀请</button>
-      <button class="btn-brand" loading="{{actionBusy}}" bindtap="onCreateQuickSpace">创建并进入</button>
+      <button class="btn-brand" bindtap="onOpenCreateSpace">新建空间</button>
     </view>
   </fk-sheet>
+
+  <space-create-sheet
+    show="{{showCreateSpace}}"
+    existingNames="{{spaceNames}}"
+    bind:close="onCloseCreateSpace"
+    bind:created="onSpaceCreated"
+  />
 
   <!-- Sheet 2: 点击格子「+ 放入」的 3 秒速录抽屉 -->
   <fk-sheet
@@ -544,7 +522,7 @@
           <view class="check-toggle__box {{actionAddShop ? 'check-toggle__box--on' : ''}}">
             {{actionAddShop ? '✓' : ''}}
           </view>
-          <text>同时加入待购清单</text>
+          <text>用完后加入待购清单</text>
         </view>
       </view>
 
@@ -637,7 +615,7 @@
     </block>
 
     <view slot="footer" wx:if="{{actionItem}}" class="btn-row">
-      <button class="btn-danger-outline" loading="{{actionBusy}}" bindtap="onActionDiscard">过期丢弃</button>
+      <button class="btn-danger-outline" loading="{{actionBusy}}" bindtap="onActionDiscard">丢弃</button>
       <button class="btn-outline" bindtap="onActionGoDetail">详情与编辑</button>
     </view>
   </fk-sheet>

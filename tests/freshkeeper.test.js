@@ -160,10 +160,22 @@ function createMockCloudDb(seedCollections) {
         return { data: rows.slice(skipCount, skipCount + limitCount).map((r) => ({ ...r })) };
       },
       async update({ data }) {
+        let updated = 0;
         for (const doc of store[colName] || []) {
-          if (matchesWhere(doc, whereObj)) applyPatch(doc, data);
+          if (matchesWhere(doc, whereObj)) {
+            applyPatch(doc, data);
+            updated += 1;
+          }
         }
-        return { stats: { updated: 1 } };
+        return { stats: { updated } };
+      },
+      async count() {
+        return { total: (store[colName] || []).filter((d) => matchesWhere(d, whereObj)).length };
+      },
+      async remove() {
+        const before = (store[colName] || []).length;
+        store[colName] = (store[colName] || []).filter((d) => !matchesWhere(d, whereObj));
+        return { stats: { removed: before - store[colName].length } };
       },
     };
   }
@@ -1029,6 +1041,14 @@ describe('Cloud functions multi-space, authorization, pagination, and cross-spac
     assert.equal(quota.code, 0);
     assert.equal(quota.data.subscribeQuota, 3);
 
+    // 提醒次数最多攒 30 次
+    for (let i = 0; i < 2; i += 1) {
+      await userFn.main({ action: 'addSubscribeQuota', payload: { delta: 20 } });
+    }
+    const capped = await userFn.main({ action: 'addSubscribeQuota', payload: { delta: 1 } });
+    assert.equal(capped.code, 0);
+    assert.equal(capped.data.subscribeQuota, 30);
+
     const logs = await userFn.main({ action: 'listNotificationLogs', payload: { limit: 10 } });
     assert.equal(logs.code, 0);
     assert.equal(logs.data.logs.length, 1);
@@ -1500,5 +1520,138 @@ describe('Cloud functions content security and file path guards', () => {
     const res = await ocrFn.main({ action: 'recognize', payload: { fileID: 'cloud://env.b/items/sp_1/a.jpg' } });
     assert.equal(res.code, -1);
     assert.deepEqual(deletedFiles, []);
+  });
+});
+
+describe('Space creation limits and template defaults', () => {
+  it('names new spaces from the template without clashing with existing ones', () => {
+    assert.equal(presetsMod.buildUniqueSpaceName('我的家', ['我的小家']), '我的家');
+    assert.equal(presetsMod.buildUniqueSpaceName('我的家', ['我的家', '我的家2']), '我的家3');
+    // 名字已满 10 字时截掉末尾给编号腾位置
+    assert.equal(presetsMod.buildUniqueSpaceName('一二三四五六七八九十', ['一二三四五六七八九十']), '一二三四五六七八九2');
+    for (const tpl of presetsMod.SPACE_TEMPLATES) {
+      assert.ok(tpl.defaultName && tpl.defaultName.length <= presetsMod.SPACE_NAME_MAX, `${tpl.id} defaultName`);
+    }
+  });
+
+  it('spaceManager caps names at 10 chars, applies FREE_SPACE_LIMIT only when set, and keeps picked zones', async () => {
+    const seed = () => ({
+      users: [{ _id: 'u_1', openid: 'owner_1', nickName: '小王', currentSpaceId: 'sp_1' }],
+      spaces: [
+        { _id: 'sp_1', name: '我的小家', ownerOpenid: 'owner_1', memberOpenids: ['owner_1'], locations: [] },
+        { _id: 'sp_x', name: '别人的家', ownerOpenid: 'other', memberOpenids: ['other', 'owner_1'], locations: [] },
+      ],
+      items: [],
+      shopping_list: [],
+    });
+
+    const prev = process.env.FREE_SPACE_LIMIT;
+    try {
+      delete process.env.FREE_SPACE_LIMIT;
+      const { fnModule: openFn } = loadCloudFunctionWithMockSdk('cloudfunctions/spaceManager/index.js', createMockCloudDb(seed()), 'owner_1');
+      const tooLong = await openFn.main({ action: 'createSpace', payload: { name: '一二三四五六七八九十一' } });
+      assert.equal(tooLong.code, -1);
+      const picked = await openFn.main({
+        action: 'createSpace',
+        payload: { name: '车载备品', templateId: 'car', locations: [{ id: 'car_trunk', name: '后备箱', trayTheme: 'neutral' }] },
+      });
+      assert.equal(picked.code, 0);
+      assert.deepEqual(picked.data.space.locations.map((l) => l.id), ['car_trunk']);
+
+      process.env.FREE_SPACE_LIMIT = '1';
+      const { fnModule: limitedFn } = loadCloudFunctionWithMockSdk('cloudfunctions/spaceManager/index.js', createMockCloudDb(seed()), 'owner_1');
+      const blocked = await limitedFn.main({ action: 'createSpace', payload: { name: '公司茶水间', templateId: 'office' } });
+      assert.equal(blocked.code, -1);
+      assert.match(blocked.message, /最多创建 1 个空间/);
+    } finally {
+      if (prev === undefined) delete process.env.FREE_SPACE_LIMIT;
+      else process.env.FREE_SPACE_LIMIT = prev;
+    }
+  });
+});
+
+describe('Profile cache for cloud mode', () => {
+  it('reuses one profile per launch, shares in-flight requests, and drops it after a mutation', async () => {
+    const cache = require(path.join(tmpOutDir, 'services', 'profile-cache.js'));
+    cache.invalidateProfileCache();
+    let calls = 0;
+    const fetcher = async () => {
+      calls += 1;
+      return { user: { openid: 'u', subscribeQuota: calls }, space: { _id: 'sp', name: `第${calls}次` } };
+    };
+    const [a, b] = await Promise.all([cache.getCachedProfile(fetcher), cache.getCachedProfile(fetcher)]);
+    assert.equal(calls, 1, 'concurrent callers share one request');
+    assert.equal(a.space.name, '第1次');
+    assert.equal(b.space.name, '第1次');
+    a.space.name = '被页面改了';
+    assert.equal((await cache.getCachedProfile(fetcher)).space.name, '第1次', 'callers get copies');
+    assert.equal(calls, 1);
+
+    cache.invalidateProfileCache();
+    assert.equal((await cache.getCachedProfile(fetcher)).space.name, '第2次');
+    assert.equal((await cache.getCachedProfile(fetcher, true)).space.name, '第3次', 'force refetches');
+
+    // 请求途中发生改动：这次结果不进缓存
+    let release;
+    const slow = () => new Promise((resolve) => { release = () => resolve({ user: {}, space: { name: '旧' } }); });
+    const pending = cache.getCachedProfile(slow, true);
+    cache.invalidateProfileCache();
+    release();
+    await pending;
+    assert.equal((await cache.getCachedProfile(fetcher)).space.name, '第4次');
+  });
+});
+
+
+describe('Round 4 fixes: freezer presets and local migration', () => {
+  it('freezer trays only suggest freezable presets with frozen shelf life', () => {
+    const freezer = { id: 'fridge_freeze', name: '速冻冰格', icon: '冻', sortOrder: 2, trayTheme: 'freeze' };
+    const presets = presetsMod.getPresetsForTray(freezer, 'office');
+    const ids = presets.map((p) => p.id);
+    assert.ok(presets.length > 0);
+    assert.ok(!ids.includes('fresh_milk'), '巴氏奶不该出现在冷冻格');
+    assert.ok(!ids.includes('uht_milk'), '燕麦厚乳不该出现在冷冻格');
+    for (const p of presets) assert.equal(p.defaultLocationId, 'fridge_freeze');
+    const meat = presets.find((p) => p.id === 'fresh_meat');
+    assert.ok(meat);
+    assert.equal(meat.shelfLifeDays, 90, '鲜肉放冷冻按冷冻保存天数');
+    // 原始预设不被改动
+    assert.equal(presetsMod.FRESH_FOOD_PRESETS.find((p) => p.id === 'fresh_meat').shelfLifeDays, 3);
+  });
+
+  it('only offers migration for user-entered local data, without sample data', () => {
+    const { localDb, resetLocalStore } = localDbMod;
+    resetLocalStore();
+    assert.equal(localDb.hasLocalExportData(), false, '只有示例数据时不提示迁移');
+    const today = dateUtil.formatDateYMD();
+    const expire = dateUtil.addDaysToYMD(today, 5);
+    localDb.createItem({
+      spaceId: 'space_local_home',
+      name: '自己录的牛奶',
+      categoryId: 'meat_egg_dairy',
+      locationId: 'fridge_chill',
+      quantity: 1,
+      unit: '盒',
+      purchaseDate: today,
+      shelfLifeDays: 5,
+      expireDate: expire,
+      isOpened: false,
+      openedDate: null,
+      openedShelfLifeDays: null,
+      effectiveExpireDate: expire,
+      effectiveExpireTimestamp: dateUtil.parseYMDToTimestamp(expire),
+      remindDaysBefore: 1,
+      nextRemindTimestamp: dateUtil.computeNextRemindTimestamp(expire, 1),
+      status: 'active',
+      barcode: null,
+      imageFileId: null,
+      notes: '',
+    });
+    assert.equal(localDb.hasLocalExportData(), true);
+    const bundle = localDb.exportLocalBundle({ excludeSamples: true });
+    assert.deepEqual(bundle.items.map((i) => i.name), ['自己录的牛奶']);
+    assert.deepEqual(bundle.spaces.map((s) => s._id), ['space_local_home']);
+    assert.ok(localDb.exportLocalBundle().items.length > 1, '普通备份仍包含全部数据');
+    resetLocalStore();
   });
 });

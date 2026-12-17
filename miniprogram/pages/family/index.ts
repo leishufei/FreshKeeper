@@ -2,22 +2,20 @@ import {
   DEFAULT_LOCATIONS,
   getZoneIconPath,
   inferZoneTone,
-  getSpaceTemplate,
   getSpaceTypeLabel,
-  SPACE_TEMPLATES,
+  SPACE_NAME_MAX,
   TRAY_THEME_OPTIONS,
 } from '../../constants/presets';
 import {
+  FamilySpace,
   SpaceMemberInfo,
   SpaceSummaryItem,
-  SpaceTemplateId,
   SpaceType,
   StorageLocation,
   TrayTheme,
 } from '../../models/types';
 import {
   createInviteCode,
-  createSpace,
   getCurrentSpace,
   initUserProfile,
   joinSpace,
@@ -56,13 +54,15 @@ Page({
     isOwner: true,
     busy: false,
     spaceId: '',
-    spaceName: '我的小家',
+    spaceName: '',
+    /** 第一次拿到真实数据前只显示骨架 */
+    loaded: false,
     editSpaceName: '',
     spaceType: 'family' as SpaceType,
     spaceTypeLabel: getSpaceTypeLabel('family'),
     spaceSummaries: [] as SpaceSummaryItem[],
     members: [] as SpaceMemberInfo[],
-    locations: DEFAULT_LOCATIONS as StorageLocation[],
+    locations: [] as StorageLocation[],
     inviteCode: '',
     inputCode: '',
 
@@ -73,10 +73,9 @@ Page({
     showJoinModal: false,
     showAddLocModal: false,
 
-    // 新建空间
-    newSpaceName: '',
-    spaceTemplates: SPACE_TEMPLATES,
-    newSpaceTemplateId: 'office' as SpaceTemplateId,
+    // 新建空间（space-create-sheet 用来避免重名）
+    spaceNames: [] as string[],
+    nameMax: SPACE_NAME_MAX,
 
     // 新增收纳格
     themeOptions: TRAY_THEME_OPTIONS,
@@ -138,10 +137,12 @@ Page({
         spaceType,
         spaceTypeLabel: getSpaceTypeLabel(spaceType),
         spaceSummaries: spacesRes.summaries.map((s) => ({ ...s, spaceId: s.space._id || '' })),
+        spaceNames: spacesRes.summaries.map((s) => s.space.name),
         members: res.members || [],
         locations: res.space.locations || DEFAULT_LOCATIONS,
         locIcons: buildLocIcons(res.space.locations || DEFAULT_LOCATIONS),
         inviteCode: res.space.inviteCode || '',
+        loaded: true,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : '加载空间失败';
@@ -188,7 +189,7 @@ Page({
   },
 
   onOpenCreateSpaceModal() {
-    this.setData({ showCreateSpaceModal: true, newSpaceName: '' });
+    this.setData({ showCreateSpaceModal: true });
   },
 
   onCloseCreateSpaceModal() {
@@ -219,41 +220,13 @@ Page({
     this.setData({ showAddLocModal: false });
   },
 
-  onNewSpaceNameInput(e: WechatMiniprogram.Input) {
-    this.setData({ newSpaceName: e.detail.value });
-  },
-
-  onSelectTemplate(e: WechatMiniprogram.BaseEvent) {
-    const id = String(e.currentTarget.dataset.id || 'office') as SpaceTemplateId;
-    this.setData({ newSpaceTemplateId: id });
-  },
-
-  async onCreateSpace() {
-    if (this.data.busy) return;
-    const name = this.data.newSpaceName.trim();
-    if (!name) {
-      wx.showToast({ title: '请输入空间名称', icon: 'none' });
-      return;
-    }
-    this.setData({ busy: true });
-    try {
-      const tpl = getSpaceTemplate(this.data.newSpaceTemplateId);
-      const res = await createSpace({
-        name,
-        templateId: tpl.id,
-        spaceType: tpl.defaultSpaceType,
-      });
-      const app = getApp<IAppOption>();
-      app.globalData.currentSpaceId = res.space._id || '';
-      this.setData({ newSpaceName: '', showCreateSpaceModal: false });
-      await this.loadSpace();
-      wx.showToast({ title: `已创建「${name}」`, icon: 'none' });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : '创建失败';
-      wx.showToast({ title: message, icon: 'none' });
-    } finally {
-      this.setData({ busy: false });
-    }
+  async onSpaceCreated(e: WechatMiniprogram.CustomEvent<{ space: FamilySpace }>) {
+    const { space } = e.detail;
+    const app = getApp<IAppOption>();
+    app.globalData.currentSpaceId = space._id || '';
+    this.setData({ showCreateSpaceModal: false });
+    await this.loadSpace();
+    wx.showToast({ title: `已创建「${space.name}」`, icon: 'none' });
   },
 
   onSpaceNameInput(e: WechatMiniprogram.Input) {

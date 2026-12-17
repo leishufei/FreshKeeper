@@ -57,7 +57,7 @@
 
     <view wx:if="{{item.status !== 'active'}}" class="archive-banner">
       <text>
-        该物品已于 {{resolvedDateText || '近期'}} 标记为「{{item.status === 'consumed' ? '已用完' : '已过期丢弃'}}」，可随时恢复为在库或加入待购清单。
+        该物品已于 {{resolvedDateText || '近期'}} 标记为「{{item.status === 'consumed' ? '已用完' : '已丢弃'}}」，可随时恢复为在库或加入待购清单。
       </text>
     </view>
 

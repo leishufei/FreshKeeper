@@ -1,0 +1,6 @@
+{
+  "component": true,
+  "usingComponents": {
+    "fk-sheet": "/components/fk-sheet/index"
+  }
+}

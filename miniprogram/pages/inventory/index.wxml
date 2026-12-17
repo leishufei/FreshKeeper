@@ -5,7 +5,7 @@
       <view class="icon-search search-box__icon" />
       <input
         class="search-input"
-        placeholder="搜名称、位置或备注，如：牛奶、冷冻"
+        placeholder="搜名称、位置或备注"
         confirm-type="search"
         value="{{keyword}}"
         focus="{{searchFocus}}"
@@ -36,6 +36,28 @@
     </view>
   </view>
 
+  <!-- 2 个以上空间时，查找范围直接放在搜索框下面（和待购页一致） -->
+  <view wx:if="{{spaceCount > 1}}" class="scope-bar">
+    <view class="scope-switch">
+      <view
+        class="scope-pill {{scope === 'current' ? 'scope-pill--active' : ''}}"
+        data-scope="current"
+        hover-class="is-pressed"
+        bindtap="onScopeChange"
+      >
+        {{spaceName || '当前空间'}}
+      </view>
+      <view
+        class="scope-pill {{scope === 'all' ? 'scope-pill--active' : ''}}"
+        data-scope="all"
+        hover-class="is-pressed"
+        bindtap="onScopeChange"
+      >
+        全部空间
+      </view>
+    </view>
+  </view>
+
   <!-- 第 2 层：状态分段 + 筛选抽屉按钮 -->
   <view class="status-filter-row">
     <view class="segmented-row">
@@ -61,9 +83,9 @@
 
   <!-- 第 3 层：数量与已激活筛选 Tag -->
   <view class="result-meta">
-    <text class="result-count num">共 {{filteredItems.length}} 项</text>
+    <text class="result-count num">{{loading ? '加载中…' : '共 ' + filteredItems.length + ' 项'}}</text>
     <view
-      wx:if="{{activeStatus === 'active' && filteredItems.length > 0}}"
+      wx:if="{{!loading && activeStatus === 'active' && filteredItems.length > 0}}"
       class="select-toggle {{selectMode ? 'select-toggle--on' : ''}}"
       hover-class="is-pressed"
       bindtap="onToggleSelectMode"
@@ -83,7 +105,10 @@
     </scroll-view>
   </view>
 
-  <block wx:if="{{filteredItems.length > 0}}">
+  <view wx:if="{{loading}}" class="list-skeleton">
+    <view wx:for="{{[1, 2, 3, 4]}}" wx:key="*this" class="skeleton-block list-skeleton__row" />
+  </view>
+  <block wx:elif="{{filteredItems.length > 0}}">
     <view wx:if="{{viewMode === 'grid'}}" class="grid-2col">
       <view
         wx:for="{{filteredItems}}"
@@ -119,7 +144,7 @@
     </view>
 
     <block wx:else>
-      <text wx:if="{{activeStatus === 'active' && !selectMode}}" class="swipe-hint">按到期先后排列 · 左滑可快速标记用完或丢弃</text>
+      <text wx:if="{{activeStatus === 'active' && !selectMode}}" class="swipe-hint">{{sortHints[sortIndex]}} · 左滑可快速标记用完或丢弃</text>
       <view wx:for="{{filteredItems}}" wx:key="_id" class="swipe-wrap">
         <view
           wx:if="{{selectMode}}"
@@ -137,7 +162,7 @@
           <item-card
             item="{{item}}"
             flat="{{true}}"
-            locations="{{scope === 'all' ? allLocations : spaceLocations}}"
+            locations="{{scope === 'all' ? spaceLocationMap[item.spaceId] || allLocations : spaceLocations}}"
             showOwner="{{spaceType === 'shared' || scope === 'all'}}"
             showSpace="{{scope === 'all'}}"
             currentOpenid="{{currentOpenid}}"
@@ -221,35 +246,18 @@
     hasFooter="{{true}}"
     bind:close="onCloseFilterModal"
   >
-    <text class="filter-label">查找范围</text>
-    <view class="filter-scope-row">
-      <view class="scope-switch">
+    <block wx:if="{{spaceType === 'shared' || scope === 'all'}}">
+      <text class="filter-label">归属</text>
+      <view class="filter-scope-row">
         <view
-          class="scope-pill {{scope === 'current' ? 'scope-pill--active' : ''}}"
-          data-scope="current"
+          class="filter-chip {{onlyMine ? 'filter-chip--active' : ''}}"
           hover-class="is-pressed"
-          bindtap="onScopeChange"
+          bindtap="onToggleOnlyMine"
         >
-          {{spaceName}}
-        </view>
-        <view
-          class="scope-pill {{scope === 'all' ? 'scope-pill--active' : ''}}"
-          data-scope="all"
-          hover-class="is-pressed"
-          bindtap="onScopeChange"
-        >
-          全部空间
+          只看我的
         </view>
       </view>
-      <view
-        wx:if="{{spaceType === 'shared' || scope === 'all'}}"
-        class="filter-chip {{onlyMine ? 'filter-chip--active' : ''}}"
-        hover-class="is-pressed"
-        bindtap="onToggleOnlyMine"
-      >
-        只看我的
-      </view>
-    </view>
+    </block>
 
     <text class="filter-label">排序方式</text>
     <view class="chip-grid">

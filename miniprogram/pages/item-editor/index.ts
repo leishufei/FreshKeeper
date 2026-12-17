@@ -30,13 +30,18 @@ import {
 } from '../../utils/date';
 import { deleteCloudFileSafe, persistLocalImage } from '../../utils/media';
 import { parsePositiveInt } from '../../utils/validator';
+import { setPendingBatchOpen } from '../../utils/nav-intent';
 
 Page({
   data: {
     editingItemId: '',
     currentNickName: '新鲜主理人',
     spaceId: '',
-    spaceName: '我的小家',
+    spaceName: '',
+    /** 空间和收纳格加载完之前不能保存、不能点速录，防止存进错误的空间 */
+    ready: false,
+    /** 从首页「+ 录入」进来：顶部显示「逐件录入 / 买菜速录」切换 */
+    fromDashboard: false,
     spaceType: 'family' as 'family' | 'shared' | 'personal',
     presets: FRESH_FOOD_PRESETS as FreshPreset[],
     durationOptions: QUICK_DURATION_OPTIONS,
@@ -90,6 +95,7 @@ Page({
   },
 
   _saved: false,
+  _leaveGuardOn: false,
   /** 用户手动改过分类后，输入名称不再自动推断分类 */
   _categoryTouched: false,
 
@@ -112,8 +118,9 @@ Page({
         }
       }
 
+      // 首页当前空间优先：profile 可能是缓存，切过空间后它的 space 会落后一拍
       const targetSpaceId =
-        existingItem?.spaceId || profile.space._id || app.globalData.currentSpaceId || '';
+        existingItem?.spaceId || app.globalData.currentSpaceId || profile.space._id || '';
       if (!existingItem) {
         app.globalData.currentSpaceId = targetSpaceId;
       }
@@ -142,6 +149,8 @@ Page({
         locationIndex,
         presets,
         ownership: defaultOwnership,
+        ready: true,
+        fromDashboard: query.from === 'dashboard' && !query.id,
       });
 
       if (existingItem) {
@@ -225,6 +234,36 @@ Page({
     const left = daysBetweenYMD(formatDateYMD(), this.data.effectiveExpireDate);
     const expireDaysText = left > 0 ? `${left} 天后到期` : left === 0 ? '今天到期' : `已过期 ${-left} 天`;
     this.setData({ iconPreview, autoIconPath, moreSummary: parts.join(' · '), expireDaysText });
+    this.syncLeaveGuard();
+  },
+
+  /** 新增时填了名称还没保存，按返回先确认，免得白填 */
+  syncLeaveGuard() {
+    const dirty = !this.data.editingItemId && !this._saved && this.data.name.trim() !== '';
+    if (dirty === this._leaveGuardOn) return;
+    this._leaveGuardOn = dirty;
+    try {
+      if (dirty) wx.enableAlertBeforeUnload({ message: '填的内容还没保存，确定离开吗？' });
+      else wx.disableAlertBeforeUnload();
+    } catch (err) {
+      // 低版本基础库没有这个接口，不拦也能用
+      console.warn('返回确认不可用', err);
+    }
+  },
+
+  /** 顶部切到「买菜速录」：回首页并直接打开速录抽屉 */
+  onSwitchToBatch() {
+    // 主动切走不算误返回，先关掉返回确认
+    if (this._leaveGuardOn) {
+      this._leaveGuardOn = false;
+      try {
+        wx.disableAlertBeforeUnload();
+      } catch (err) {
+        console.warn('关闭返回确认失败', err);
+      }
+    }
+    setPendingBatchOpen();
+    wx.navigateBack();
   },
 
   // ---------- 图标选择 ----------
@@ -698,7 +737,7 @@ Page({
   },
 
   async onSaveItem() {
-    if (this.data.saving) return;
+    if (this.data.saving || !this.data.ready) return;
     const name = this.data.name.trim();
     if (!name) {
       // 错误就地提示在字段下方（微信设计指南：表单错误应标明出错字段），并滚回顶部
@@ -782,6 +821,7 @@ Page({
       }
 
       this._saved = true;
+      this.syncLeaveGuard();
       if (this.data.editingItemId) {
         wx.showToast({ title: '修改已保存', icon: 'none' });
         setTimeout(() => wx.navigateBack(), 450);

@@ -251,34 +251,6 @@
 }
 
 /* 临期先吃：一行建议，点开批量处理 */
-.eat-first {
-  display: flex;
-  align-items: center;
-  gap: 12rpx;
-  margin: 0 4rpx 14rpx;
-  min-height: 56rpx;
-}
-
-.eat-first__tag {
-  flex-shrink: 0;
-  padding: 4rpx 14rpx;
-  border-radius: 999rpx;
-  background-color: var(--warn-soft);
-  color: var(--warn);
-  font-size: 24rpx;
-  font-weight: 600;
-}
-
-.eat-first__names {
-  flex: 1;
-  min-width: 0;
-  font-size: 26rpx;
-  color: var(--ink-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 状态文案行：全部良好时前面带小鲜鲜，替代原来单独一张「全部良好」卡片 */
 .overview-msg-row {
   display: flex;
@@ -341,6 +313,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.urgent-chip__meta {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+
+/* 临期先吃：能吃、还没过期的前 3 件 */
+.urgent-chip__eat {
+  padding: 0 10rpx;
+  border-radius: 999rpx;
+  background-color: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 32rpx;
 }
 
 .urgent-chip__badge {
@@ -443,6 +432,9 @@
   width: 0;
   min-width: 0;
   white-space: nowrap;
+  /* 右缘渐隐：被「只看我的」挡住的胶囊看起来是「还能往右滑」，而不是被硬切一半 */
+  -webkit-mask-image: linear-gradient(to right, #000 82%, transparent);
+  mask-image: linear-gradient(to right, #000 82%, transparent);
 }
 
 .zone-chip {
@@ -731,18 +723,6 @@
   color: var(--ink-muted);
 }
 
-.history-entry-wrap {
-  margin-top: 8rpx;
-  display: flex;
-  justify-content: center;
-}
-
-.text-link {
-  padding: 20rpx 24rpx;
-  font-size: 26rpx;
-  color: var(--ink-secondary);
-}
-
 .skel-title {
   width: 200rpx;
   height: 32rpx;
@@ -775,6 +755,11 @@
   border-radius: 20rpx;
   background-color: var(--bg-subtle);
   border: 2rpx solid transparent;
+}
+
+.space-row-skeleton {
+  height: 104rpx;
+  border-radius: 20rpx;
 }
 
 .space-row--active {
@@ -820,26 +805,6 @@
   font-weight: 600;
 }
 
-.search-all-wrap {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 6rpx;
-}
-
-.sheet-divider {
-  height: 1rpx;
-  background-color: var(--border-soft);
-  margin: 18rpx 0;
-}
-
-.sheet-sub-title {
-  display: block;
-  font-size: 26rpx;
-  font-weight: 600;
-  color: var(--ink-primary);
-  margin-bottom: 12rpx;
-}
-
 .sheet-input {
   background-color: var(--bg-subtle);
   border: 2rpx solid var(--border-soft);
@@ -849,7 +814,6 @@
   margin-bottom: 16rpx;
 }
 
-.tpl-scroll,
 .preset-scroll,
 .move-scroll {
   width: 100%;
@@ -861,7 +825,6 @@
   margin-bottom: 0;
 }
 
-.tpl-chip,
 .quick-preset {
   display: inline-flex;
   vertical-align: middle;
@@ -878,7 +841,6 @@
   color: var(--ink-secondary);
 }
 
-.tpl-chip--active,
 .quick-preset--active {
   background-color: var(--sel-bg);
   border-color: var(--sel-border);

@@ -48,6 +48,8 @@
 
 .fk-mask--leave {
   animation: fkMaskOut 180ms ease-in forwards;
+  /* 收起动画期间不再接收点击，避免点到面板下面的内容 */
+  pointer-events: none;
 }
 
 .fk-panel {
@@ -69,6 +71,7 @@
 
 .fk-panel--leave {
   animation: fkDown 180ms ease-in forwards;
+  pointer-events: none;
 }
 
 .fk-head {

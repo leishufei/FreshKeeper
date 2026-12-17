@@ -248,33 +248,6 @@
   flex: 1;
 }
 
-.tpl-scroll {
-  width: 100%;
-  white-space: nowrap;
-  margin-bottom: 10rpx;
-}
-
-.tpl-chip {
-  display: inline-block;
-  vertical-align: middle;
-  padding: 0 24rpx;
-  margin-right: 10rpx;
-  border-radius: 999rpx;
-  background-color: var(--bg-muted);
-  font-size: 26rpx;
-  color: var(--ink-secondary);
-  min-height: 64rpx;
-  line-height: 64rpx;
-  box-sizing: border-box;
-}
-
-.tpl-chip--active {
-  background-color: var(--sel-bg);
-  border-color: var(--sel-border);
-  color: var(--sel-ink);
-  font-weight: 600;
-}
-
 .theme-row {
   display: flex;
   flex-wrap: wrap;
@@ -373,4 +346,29 @@
 .zone-icon-cell__name {
   font-size: 24rpx;
   color: var(--ink-secondary);
+}
+
+/* 第一行没有 ↑、最后一行没有 ↓ 时占位，保证按钮列上下对齐 */
+.loc-op-btn--ghost {
+  visibility: hidden;
+}
+
+/* 首次加载骨架 */
+.family-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.family-skeleton__card {
+  height: 260rpx;
+  border-radius: 28rpx;
+}
+
+.family-skeleton__card--sm {
+  height: 160rpx;
+}
+
+.family-skeleton__card--lg {
+  height: 420rpx;
 }

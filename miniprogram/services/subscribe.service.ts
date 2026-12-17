@@ -1,6 +1,7 @@
 import { LOW_QUOTA_THRESHOLD, SUBSCRIBE_TEMPLATE_ID } from '../constants/config';
-import { callCloud, isCloudReady } from './cloud';
+import { isCloudReady } from './cloud';
 import { localDb } from './local-db';
+import { callMutation } from './profile-cache';
 
 /**
  * 发起一次性订阅消息授权并在允许后累加云端（或本地预览）配额
@@ -28,7 +29,7 @@ export async function requestAndAccumulateSubscribeQuota(
         if (accepted) {
           if (isCloudReady()) {
             try {
-              const cloudRes = await callCloud<{ subscribeQuota: number }>(
+              const cloudRes = await callMutation<{ subscribeQuota: number }>(
                 'userCenter',
                 'addSubscribeQuota',
                 { delta: 1 }

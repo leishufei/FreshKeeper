@@ -1,20 +1,23 @@
-<view class="page-container">
+<view class="page-container {{showNickModal || showAdvancedModal || showLogsModal ? 'page-container--sheet' : ''}}">
   <view class="surface-card profile-head">
     <view class="avatar-wrap">
       <button class="avatar-btn" open-type="chooseAvatar" bindchooseavatar="onChooseAvatar">
         <image wx:if="{{avatarUrl}}" class="avatar-img" src="{{avatarUrl}}" mode="aspectFill" />
-        <image wx:else class="avatar-img avatar-img--mascot" src="/assets/illus/mascot.svg" mode="aspectFit" />
+        <image wx:elif="{{loaded}}" class="avatar-img avatar-img--mascot" src="/assets/illus/mascot.svg" mode="aspectFit" />
       </button>
       <view class="avatar-edit">换</view>
     </view>
     <view class="profile-head__main">
       <view class="name-row">
-        <text class="hero-title">{{nickName}}</text>
+        <text wx:if="{{loaded}}" class="hero-title">{{nickName}}</text>
+        <view wx:else class="skeleton-block head-skel head-skel--name" />
         <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onOpenNickModal">改昵称</view>
       </view>
-      <text class="hero-sub">当前「{{spaceName}}」· 共 {{spaceCount}} 个空间</text>
+      <text wx:if="{{loaded}}" class="hero-sub">当前「{{spaceName}}」· 共 {{spaceCount}} 个空间</text>
+      <view wx:else class="skeleton-block head-skel head-skel--sub" />
     </view>
-    <text class="mode-badge">{{isCloud ? '已云同步' : '仅本机'}}</text>
+    <!-- 云同步是常态，不用特意标；只有数据只在这台手机上时才提醒 -->
+    <text wx:if="{{loaded && !isCloud}}" class="mode-badge">仅本机</text>
   </view>
 
   <view class="surface-card">
@@ -123,7 +126,7 @@
     <view class="fold-head" hover-class="is-pressed" bindtap="onToggleRemindExpanded">
       <view class="fold-head__main">
         <text class="section-title">每日微信汇总提醒</text>
-        <text class="fold-head__summary num">{{remindEnabled ? '已开启 · ' + hours[hourIndex] + ' · 剩 ' + subscribeQuota + ' 次' : '未开启'}}</text>
+        <text class="fold-head__summary num">{{!loaded ? '加载中…' : remindEnabled ? '已开启 · ' + hours[hourIndex] + ' · 剩 ' + subscribeQuota + ' 次' : '未开启'}}</text>
       </view>
       <text class="fold-head__chevron {{remindExpanded ? 'fold-head__chevron--open' : ''}}">›</text>
     </view>
@@ -146,11 +149,11 @@
       <view class="setting-row {{spaceRemindRows.length > 1 ? '' : 'setting-row--last'}}">
         <view class="quota-col">
           <text class="setting-label">微信提醒剩余次数</text>
-          <text class="setting-hint">授权时勾选「总是保持以上选择」可自动补充</text>
+          <text class="setting-hint">{{subscribeQuota >= quotaMax ? '最多攒 ' + quotaMax + ' 次，每天最多用 1 次' : '授权时勾选「总是保持以上选择」可自动补充'}}</text>
         </view>
         <view class="quota-right">
           <text class="quota-num num">{{subscribeQuota}} 次</text>
-          <view class="pill-btn" hover-class="is-pressed" bindtap="onAddQuota">补充 1 次</view>
+          <view class="pill-btn {{subscribeQuota >= quotaMax ? 'pill-btn--muted' : ''}}" hover-class="is-pressed" bindtap="onAddQuota">{{subscribeQuota >= quotaMax ? '已充足' : '补充 1 次'}}</view>
         </view>
       </view>
 
@@ -196,8 +199,8 @@
       bindtap="onOpenAdvancedModal"
     >
       <view>
-        <text class="setting-label">推送渠道与数据备份</text>
-        <text class="setting-hint">群机器人推送、推送记录、数据备份</text>
+        <text class="setting-label">{{isCloud ? '推送渠道' : '推送渠道与数据备份'}}</text>
+        <text class="setting-hint">{{isCloud ? '群机器人推送、推送记录' : '群机器人推送、推送记录、数据备份'}}</text>
       </view>
       <text class="picker-val">›</text>
     </view>
@@ -241,7 +244,7 @@
   <!-- Sheet 2: 推送渠道与数据备份 -->
   <fk-sheet
     show="{{showAdvancedModal}}"
-    title="推送渠道与数据备份"
+    title="{{isCloud ? '推送渠道' : '推送渠道与数据备份'}}"
     bind:close="onCloseAdvancedModal"
   >
     <view class="adv-block">
@@ -267,7 +270,8 @@
       <text class="picker-val">查看 ›</text>
     </view>
 
-    <view class="adv-actions">
+    <!-- 云端模式数据已在云端，本机这份只是示例/旧数据，复制它没有意义 -->
+    <view wx:if="{{!isCloud}}" class="adv-actions">
       <button class="btn-outline" bindtap="onExportLocalJson">复制数据备份</button>
     </view>
 

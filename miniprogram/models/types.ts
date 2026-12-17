@@ -45,6 +45,8 @@ export interface FreshPreset {
 export interface SpaceTemplate {
   id: SpaceTemplateId;
   name: string;
+  /** 选模板时自动填入的空间名（≤10 字） */
+  defaultName: string;
   desc: string;
   defaultSpaceType: SpaceType;
   locations: StorageLocation[];

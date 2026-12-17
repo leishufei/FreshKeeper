@@ -8,6 +8,7 @@ import {
 } from '../models/types';
 import { callCloud, isCloudReady } from './cloud';
 import { localDb } from './local-db';
+import { callMutation } from './profile-cache';
 
 export async function getDashboardSummary(
   spaceId: string,
@@ -145,7 +146,7 @@ export async function importLocalBundle(
   if (!isCloudReady()) {
     throw new Error('当前未开通云同步，暂无法迁移');
   }
-  return callCloud<{ importedSpaces: number; importedItems: number; importedShopping: number }>(
+  return callMutation<{ importedSpaces: number; importedItems: number; importedShopping: number }>(
     'itemManager',
     'importLocalBundle',
     bundle as unknown as Record<string, unknown>

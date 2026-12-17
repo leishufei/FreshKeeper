@@ -1,4 +1,11 @@
 <view class="page-container">
+  <!-- 首次加载完之前显示骨架，不显示写死的默认空间，也不能操作 -->
+  <view wx:if="{{!loaded}}" class="family-skeleton">
+    <view class="skeleton-block family-skeleton__card family-skeleton__card--sm" />
+    <view class="skeleton-block family-skeleton__card" />
+    <view class="skeleton-block family-skeleton__card family-skeleton__card--lg" />
+  </view>
+  <block wx:else>
   <!-- 我的全部空间 -->
   <view class="surface-card">
     <view class="card-head">
@@ -116,6 +123,7 @@
           >
             ↑
           </view>
+          <view wx:else class="loc-op-btn loc-op-btn--ghost" />
           <view
             wx:if="{{index < locations.length - 1}}"
             class="loc-op-btn"
@@ -126,6 +134,7 @@
           >
             ↓
           </view>
+          <view wx:else class="loc-op-btn loc-op-btn--ghost" />
           <view
             class="pill-btn pill-btn--sm"
             data-index="{{index}}"
@@ -147,6 +156,7 @@
   >
     退出或删除此空间
   </button>
+  </block>
 
   <!-- Sheet 1: 修改空间名称 -->
   <fk-sheet
@@ -159,6 +169,7 @@
       class="field-input"
       value="{{editSpaceName}}"
       placeholder="输入空间名称"
+      maxlength="{{nameMax}}"
       cursor-spacing="120"
       bindinput="onSpaceNameInput"
     />
@@ -184,37 +195,13 @@
     <button class="btn-brand" open-type="share">转发邀请卡片</button>
   </fk-sheet>
 
-  <!-- Sheet 3: 新建独立空间 -->
-  <fk-sheet
+  <!-- Sheet 3: 新建空间（与首页共用） -->
+  <space-create-sheet
     show="{{showCreateSpaceModal}}"
-    title="新建独立空间"
-    hasFooter="{{true}}"
+    existingNames="{{spaceNames}}"
     bind:close="onCloseCreateSpaceModal"
-  >
-    <input
-      class="field-input"
-      placeholder="名称（如：9F茶水间冰箱、车载备品）"
-      value="{{newSpaceName}}"
-      cursor-spacing="120"
-      bindinput="onNewSpaceNameInput"
-    />
-    <text class="sub-label">选择默认收纳格模板</text>
-    <scroll-view scroll-x class="tpl-scroll">
-      <view
-        wx:for="{{spaceTemplates}}"
-        wx:key="id"
-        class="tpl-chip {{newSpaceTemplateId === item.id ? 'tpl-chip--active' : ''}}"
-        data-id="{{item.id}}"
-        hover-class="is-pressed"
-        bindtap="onSelectTemplate"
-      >
-        {{item.name}}
-      </view>
-    </scroll-view>
-    <view slot="footer">
-      <button class="btn-brand" loading="{{busy}}" bindtap="onCreateSpace">创建并进入</button>
-    </view>
-  </fk-sheet>
+    bind:created="onSpaceCreated"
+  />
 
   <!-- Sheet 4: 通过邀请码加入空间 -->
   <fk-sheet

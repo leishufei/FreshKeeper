@@ -7,6 +7,16 @@ const _ = db.command;
 const MAX_LIMIT = 100;
 const VALID_THEMES = new Set(['cool', 'freeze', 'warm', 'clean', 'neutral']);
 const VALID_SPACE_TYPES = new Set(['family', 'shared', 'personal']);
+const SPACE_NAME_MAX = 10;
+
+/**
+ * 每人最多可创建的空间数（只算自己创建的，加入别人共享的不算）。
+ * 在云开发控制台给本函数加环境变量 FREE_SPACE_LIMIT 即可生效，不填或填 0 表示不限，改完无需重新部署代码。
+ */
+function getFreeSpaceLimit() {
+  const raw = Number(process.env.FREE_SPACE_LIMIT);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 0;
+}
 
 const DEFAULT_LOCATIONS = [
   { id: 'fridge_chill', name: '冰箱冷藏', icon: '冷', sortOrder: 1, group: '冷鲜', trayTheme: 'cool', subtitle: '4°C 保鲜' },
@@ -177,7 +187,8 @@ async function listSpaceMembers(space) {
   const userMap = new Map();
   for (const u of res.data) {
     userMap.set(u.openid, {
-      nickName: u.nickName || '空间成员',
+      // 「鲜期用户」是改名前的默认昵称，按新默认名显示
+      nickName: u.nickName === '鲜期用户' ? '新鲜主理人' : u.nickName || '空间成员',
       avatarUrl: u.avatarUrl || '',
     });
   }
@@ -259,24 +270,30 @@ exports.main = async (event) => {
         const currentSpaceId = userRes.data[0]?.currentSpaceId || spaces[0]?._id || '';
         const todayEndMs = getBeijingTodayEndMs();
 
-        const summaries = [];
-        for (const space of spaces) {
-          const activeItems = await fetchAllByWhere('items', { spaceId: space._id, status: 'active' }, 500);
-          const scoped = activeItems.filter((it) => isItemVisibleToUserInSpace(it, space, OPENID));
-          const urgentCount = scoped.filter((it) => Number(it.nextRemindTimestamp || 0) <= todayEndMs).length;
-          summaries.push({
-            space,
-            itemCount: scoped.length,
-            urgentCount,
-          });
-        }
+        // 各空间并行统计，空间多时不再一个个排队查
+        const summaries = await Promise.all(
+          spaces.map(async (space) => {
+            const activeItems = await fetchAllByWhere('items', { spaceId: space._id, status: 'active' }, 500);
+            const scoped = activeItems.filter((it) => isItemVisibleToUserInSpace(it, space, OPENID));
+            const urgentCount = scoped.filter((it) => Number(it.nextRemindTimestamp || 0) <= todayEndMs).length;
+            return { space, itemCount: scoped.length, urgentCount };
+          })
+        );
 
         return ok({ spaces, summaries, currentSpaceId });
       }
 
       case 'createSpace': {
         const name = String(payload.name || '').trim();
-        if (!name || name.length > 20) return fail('空间名称需在 1~20 个字以内');
+        if (!name || name.length > SPACE_NAME_MAX) return fail(`空间名称需在 1~${SPACE_NAME_MAX} 个字以内`);
+
+        const spaceLimit = getFreeSpaceLimit();
+        if (spaceLimit > 0) {
+          const owned = await db.collection('spaces').where({ ownerOpenid: OPENID }).count();
+          if (owned.total >= spaceLimit) {
+            return fail(`免费版最多创建 ${spaceLimit} 个空间，加入别人共享的空间不受限`);
+          }
+        }
 
         const templateId = SPACE_TEMPLATES[payload.templateId] ? payload.templateId : 'custom';
         const tpl = SPACE_TEMPLATES[templateId];
@@ -351,7 +368,7 @@ exports.main = async (event) => {
       case 'renameSpace': {
         const space = await assertSpaceOwner(payload.spaceId, OPENID);
         const name = String(payload.name || '').trim();
-        if (!name || name.length > 20) return fail('空间名称需在 1~20 个字以内');
+        if (!name || name.length > SPACE_NAME_MAX) return fail(`空间名称需在 1~${SPACE_NAME_MAX} 个字以内`);
         if (name !== space.name && !(await isTextSafe(OPENID, name))) return fail(UNSAFE_TEXT_MESSAGE);
 
         await db.collection('spaces').doc(space._id).update({
@@ -365,7 +382,7 @@ exports.main = async (event) => {
         const patch = {};
         if (payload.name !== undefined) {
           const name = String(payload.name || '').trim();
-          if (!name || name.length > 20) return fail('空间名称需在 1~20 个字以内');
+          if (!name || name.length > SPACE_NAME_MAX) return fail(`空间名称需在 1~${SPACE_NAME_MAX} 个字以内`);
           if (name !== space.name && !(await isTextSafe(OPENID, name))) return fail(UNSAFE_TEXT_MESSAGE);
           patch.name = name;
         }
@@ -388,17 +405,13 @@ exports.main = async (event) => {
 
         const remainingMembers = (space.memberOpenids || []).filter((id) => id !== OPENID);
         if (remainingMembers.length === 0) {
-          await db.collection('spaces').doc(space._id).remove();
-          const [orphanItems, orphanShop] = await Promise.all([
-            fetchAllByWhere('items', { spaceId: space._id }, 500),
-            fetchAllByWhere('shopping_list', { spaceId: space._id }, 300),
+          // 按条件一次性批量删除，避免逐条删除在 3 秒超时内删一半；先删物品再删空间，
+          // 中途失败时空间还在，用户可以重试，不会留下找不到归属的物品
+          await Promise.all([
+            db.collection('items').where({ spaceId: space._id }).remove(),
+            db.collection('shopping_list').where({ spaceId: space._id }).remove(),
           ]);
-          for (const it of orphanItems) {
-            await db.collection('items').doc(it._id).remove();
-          }
-          for (const sh of orphanShop) {
-            await db.collection('shopping_list').doc(sh._id).remove();
-          }
+          await db.collection('spaces').doc(space._id).remove();
         } else {
           const patch = { memberOpenids: _.set(remainingMembers) };
           if (space.ownerOpenid === OPENID) {
@@ -497,26 +510,19 @@ exports.main = async (event) => {
 
         let migratedCount = 0;
         if (removedIds.size > 0) {
-          const [spaceItems, spaceShopping] = await Promise.all([
-            fetchAllByWhere('items', { spaceId: space._id }, 500),
-            fetchAllByWhere('shopping_list', { spaceId: space._id }, 300),
+          // 按条件批量迁移，物品再多也只要两次写库，不会逐条更新到超时
+          const removedList = Array.from(removedIds);
+          const [itemRes] = await Promise.all([
+            db
+              .collection('items')
+              .where({ spaceId: space._id, locationId: _.in(removedList) })
+              .update({ data: { locationId: fallbackLocationId, updatedAt: Date.now() } }),
+            db
+              .collection('shopping_list')
+              .where({ spaceId: space._id, defaultLocationId: _.in(removedList) })
+              .update({ data: { defaultLocationId: fallbackLocationId } }),
           ]);
-          const now = Date.now();
-          for (const it of spaceItems) {
-            if (removedIds.has(it.locationId)) {
-              await db.collection('items').doc(it._id).update({
-                data: { locationId: fallbackLocationId, updatedAt: now },
-              });
-              migratedCount += 1;
-            }
-          }
-          for (const sh of spaceShopping) {
-            if (removedIds.has(sh.defaultLocationId)) {
-              await db.collection('shopping_list').doc(sh._id).update({
-                data: { defaultLocationId: fallbackLocationId },
-              });
-            }
-          }
+          migratedCount = Number(itemRes?.stats?.updated) || 0;
         }
 
         return ok({ locations: cleaned, migratedCount });

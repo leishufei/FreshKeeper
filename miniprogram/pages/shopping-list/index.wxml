@@ -81,15 +81,20 @@
     <view class="list-head">
       <view class="list-head-left">
         <text class="section-title">待采购</text>
-        <text class="section-meta num">{{pendingList.length}} 项</text>
+        <text class="section-meta num">{{listLoading ? '加载中…' : pendingList.length + ' 项'}}</text>
       </view>
-      <view wx:if="{{pendingList.length > 0}}" class="list-head-right">
+      <view wx:if="{{!listLoading && pendingList.length > 0}}" class="list-head-right">
         <view class="pill-btn pill-btn--sm" hover-class="is-pressed" bindtap="onCopyList">复制</view>
         <button class="pill-btn pill-btn--sm pill-btn--brand share-btn" open-type="share">发给家人</button>
       </view>
     </view>
 
-    <block wx:if="{{pendingList.length > 0}}">
+    <view wx:if="{{listLoading}}" class="shop-skeleton">
+      <view class="skeleton-block shop-skeleton__row" />
+      <view class="skeleton-block shop-skeleton__row" />
+      <view class="skeleton-block shop-skeleton__row" />
+    </view>
+    <block wx:elif="{{pendingList.length > 0}}">
       <!-- 按分类分组，逛超市时按区域买；交互对标「提醒事项」：点圆圈勾选，点名称编辑，右侧调数量 -->
       <block wx:for="{{pendingGroups}}" wx:for-item="group" wx:key="id">
       <view class="shop-group-title">
@@ -144,7 +149,7 @@
     </view>
   </view>
 
-  <view wx:if="{{checkedList.length > 0}}" class="surface-card">
+  <view wx:if="{{!listLoading && checkedList.length > 0}}" class="surface-card">
     <view class="list-head">
       <view>
         <text class="section-title">已买到</text>

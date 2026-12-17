@@ -11,12 +11,21 @@ import {
 } from '../models/types';
 import { callCloud, isCloudReady } from './cloud';
 import { localDb } from './local-db';
+import { callMutation, getCachedProfile } from './profile-cache';
 
-export async function initUserProfile(): Promise<{ user: UserProfile; space: FamilySpace }> {
+/**
+ * 取用户资料与当前空间。云端模式下同一次启动内走内存缓存，force=true（下拉刷新）时强制重取。
+ */
+export async function initUserProfile(
+  options: { force?: boolean } = {}
+): Promise<{ user: UserProfile; space: FamilySpace }> {
   if (!isCloudReady()) {
     return localDb.initProfile();
   }
-  return callCloud<{ user: UserProfile; space: FamilySpace }>('userCenter', 'initProfile', {});
+  return getCachedProfile(
+    () => callCloud<{ user: UserProfile; space: FamilySpace }>('userCenter', 'initProfile', {}),
+    Boolean(options.force)
+  );
 }
 
 export async function updateUserProfile(
@@ -26,7 +35,7 @@ export async function updateUserProfile(
   if (!isCloudReady()) {
     return localDb.updateProfile(payload);
   }
-  return callCloud<{ user: UserProfile }>('userCenter', 'updateProfile', payload);
+  return callMutation<{ user: UserProfile }>('userCenter', 'updateProfile', payload);
 }
 
 export async function updateRemindConfig(
@@ -35,7 +44,7 @@ export async function updateRemindConfig(
   if (!isCloudReady()) {
     return localDb.updateRemindConfig(config);
   }
-  return callCloud<{ remindConfig: RemindConfig }>(
+  return callMutation<{ remindConfig: RemindConfig }>(
     'userCenter',
     'updateRemindConfig',
     config as unknown as Record<string, unknown>
@@ -84,7 +93,7 @@ export async function createSpace(params: {
   if (!isCloudReady()) {
     return localDb.createSpace(params);
   }
-  return callCloud<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
+  return callMutation<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
     'spaceManager',
     'createSpace',
     params
@@ -97,7 +106,7 @@ export async function switchSpace(
   if (!isCloudReady()) {
     return localDb.switchSpace(spaceId);
   }
-  return callCloud<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
+  return callMutation<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
     'spaceManager',
     'switchSpace',
     { spaceId }
@@ -121,7 +130,7 @@ export async function createInviteCode(spaceId: string): Promise<{ inviteCode: s
   if (!isCloudReady()) {
     return localDb.createInviteCode(spaceId);
   }
-  return callCloud<{ inviteCode: string }>('spaceManager', 'createInviteCode', { spaceId });
+  return callMutation<{ inviteCode: string }>('spaceManager', 'createInviteCode', { spaceId });
 }
 
 export async function joinSpace(
@@ -130,7 +139,7 @@ export async function joinSpace(
   if (!isCloudReady()) {
     throw new Error('加入他人共享空间需先配置云开发环境 ID');
   }
-  return callCloud<{ space: FamilySpace; members?: SpaceMemberInfo[] }>(
+  return callMutation<{ space: FamilySpace; members?: SpaceMemberInfo[] }>(
     'spaceManager',
     'joinSpace',
     { inviteCode }
@@ -141,7 +150,7 @@ export async function renameSpace(spaceId: string, name: string): Promise<{ name
   if (!isCloudReady()) {
     return localDb.renameSpace(spaceId, name);
   }
-  return callCloud<{ name: string }>('spaceManager', 'renameSpace', { spaceId, name });
+  return callMutation<{ name: string }>('spaceManager', 'renameSpace', { spaceId, name });
 }
 
 export async function updateSpaceMeta(
@@ -151,7 +160,7 @@ export async function updateSpaceMeta(
   if (!isCloudReady()) {
     return localDb.updateSpaceMeta(spaceId, patch);
   }
-  return callCloud<{ space: FamilySpace }>('spaceManager', 'updateSpaceMeta', {
+  return callMutation<{ space: FamilySpace }>('spaceManager', 'updateSpaceMeta', {
     spaceId,
     ...patch,
   });
@@ -161,7 +170,7 @@ export async function leaveSpace(spaceId: string): Promise<{ nextSpaceId: string
   if (!isCloudReady()) {
     return localDb.leaveSpace(spaceId);
   }
-  return callCloud<{ nextSpaceId: string }>('spaceManager', 'leaveSpace', { spaceId });
+  return callMutation<{ nextSpaceId: string }>('spaceManager', 'leaveSpace', { spaceId });
 }
 
 export async function removeSpaceMember(
@@ -171,7 +180,7 @@ export async function removeSpaceMember(
   if (!isCloudReady()) {
     return localDb.removeMember(spaceId, targetOpenid);
   }
-  return callCloud<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
+  return callMutation<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
     'spaceManager',
     'removeMember',
     { spaceId, targetOpenid }
@@ -185,7 +194,7 @@ export async function transferSpaceOwner(
   if (!isCloudReady()) {
     return localDb.transferOwner(spaceId, targetOpenid);
   }
-  return callCloud<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
+  return callMutation<{ space: FamilySpace; members: SpaceMemberInfo[] }>(
     'spaceManager',
     'transferOwner',
     { spaceId, targetOpenid }
@@ -200,7 +209,7 @@ export async function updateLocations(
   if (!isCloudReady()) {
     return localDb.updateLocations(spaceId, locations, fallbackLocationId);
   }
-  return callCloud<{ locations: StorageLocation[]; migratedCount?: number }>(
+  return callMutation<{ locations: StorageLocation[]; migratedCount?: number }>(
     'spaceManager',
     'updateLocations',
     {

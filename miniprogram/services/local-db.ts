@@ -1,5 +1,8 @@
 import {
   DEFAULT_LOCATIONS,
+  FREE_SPACE_LIMIT,
+  SPACE_NAME_MAX,
+  SUBSCRIBE_QUOTA_MAX,
   findFreezerLocation,
   getSpaceTemplate,
   resolveItemIconKey,
@@ -163,6 +166,7 @@ function upsertShoppingRow(
 
 /** 种子示例物品的 id 规则（item_home_1 / item_office_3 / item_home_hist_1） */
 const SAMPLE_ITEM_RE = /^item_(home|office)_/;
+const LOCAL_MIGRATED_KEY = 'fk_local_migrated_at';
 
 function buildSeedStore(): LocalStoreData {
   const now = Date.now();
@@ -626,6 +630,9 @@ function buildSeedStore(): LocalStoreData {
   };
 }
 
+/** 旧品牌「鲜期管家」时期的默认昵称 */
+const LEGACY_DEFAULT_NICKNAME = '鲜期用户';
+
 function loadStore(): LocalStoreData {
   const raw = readStorage();
   if (raw) {
@@ -640,6 +647,10 @@ function loadStore(): LocalStoreData {
         }
         if (!Array.isArray(parsed.shoppingList)) {
           parsed.shoppingList = [];
+        }
+        // 改名前的旧默认昵称，当作没设置过
+        if (parsed.user.nickName === LEGACY_DEFAULT_NICKNAME) {
+          parsed.user.nickName = '新鲜主理人';
         }
         return parsed;
       }
@@ -791,7 +802,7 @@ export const localDb = {
     const store = loadStore();
     store.user = {
       ...store.user,
-      subscribeQuota: store.user.subscribeQuota + Math.max(1, delta),
+      subscribeQuota: Math.min(SUBSCRIBE_QUOTA_MAX, store.user.subscribeQuota + Math.max(1, delta)),
       updatedAt: Date.now(),
     };
     saveStore(store);
@@ -827,8 +838,14 @@ export const localDb = {
     locations?: StorageLocation[];
   }): { space: FamilySpace; members: SpaceMemberInfo[] } {
     const store = loadStore();
-    const cleanName = String(params.name || '').trim().slice(0, 20);
+    const cleanName = String(params.name || '').trim().slice(0, SPACE_NAME_MAX);
     if (!cleanName) throw new Error('空间名称不能为空');
+    if (FREE_SPACE_LIMIT > 0) {
+      const ownedCount = store.spaces.filter((s) => s.ownerOpenid === store.user.openid).length;
+      if (ownedCount >= FREE_SPACE_LIMIT) {
+        throw new Error(`免费版最多创建 ${FREE_SPACE_LIMIT} 个空间，加入别人共享的空间不受限`);
+      }
+    }
 
     const tpl = getSpaceTemplate(params.templateId || 'custom');
     const now = Date.now();
@@ -890,7 +907,7 @@ export const localDb = {
     const store = loadStore();
     const space = getSpaceById(store, spaceId);
     assertLocalSpaceOwner(store, space);
-    const clean = String(name || '').trim().slice(0, 20);
+    const clean = String(name || '').trim().slice(0, SPACE_NAME_MAX);
     if (!clean) throw new Error('空间名称不能为空');
     space.name = clean;
     saveStore(store);
@@ -905,7 +922,7 @@ export const localDb = {
     const space = getSpaceById(store, spaceId);
     assertLocalSpaceOwner(store, space);
     if (patch.name !== undefined) {
-      const clean = String(patch.name).trim().slice(0, 20);
+      const clean = String(patch.name).trim().slice(0, SPACE_NAME_MAX);
       if (!clean) throw new Error('空间名称不能为空');
       space.name = clean;
     }
@@ -1629,14 +1646,27 @@ export const localDb = {
     return { cached: true };
   },
 
-  exportLocalBundle(): LocalExportPayload {
+  /** excludeSamples：迁移到云端时只带用户自己录的，不带首次体验的示例数据 */
+  exportLocalBundle(options: { excludeSamples?: boolean } = {}): LocalExportPayload {
     const store = loadStore();
+    if (!options.excludeSamples) {
+      return {
+        version: 1,
+        exportedAt: Date.now(),
+        spaces: store.spaces,
+        items: store.items,
+        shoppingList: store.shoppingList,
+      };
+    }
+    const items = store.items.filter((i) => !SAMPLE_ITEM_RE.test(i._id || ''));
+    const shoppingList = store.shoppingList.filter((r) => !/^shop_demo_/.test(r._id || ''));
+    const usedSpaceIds = new Set([...items.map((i) => i.spaceId), ...shoppingList.map((r) => r.spaceId)]);
     return {
       version: 1,
       exportedAt: Date.now(),
-      spaces: store.spaces,
-      items: store.items,
-      shoppingList: store.shoppingList,
+      spaces: store.spaces.filter((sp) => usedSpaceIds.has(sp._id || '')),
+      items,
+      shoppingList,
     };
   },
 
@@ -1665,14 +1695,38 @@ export const localDb = {
     return { removedCount: before - store.items.length };
   },
 
+  /**
+   * 本机是否有「值得迁移」的数据：只算用户自己录的物品/待购，示例数据不算；
+   * 迁移成功过就不再提示。只读存储，不会顺手生成示例数据。
+   */
   hasLocalExportData(): boolean {
+    try {
+      if (typeof wx !== 'undefined' && wx.getStorageSync(LOCAL_MIGRATED_KEY)) return false;
+    } catch {
+      // 读不到标记就按没迁移过处理
+    }
     const raw = readStorage();
     if (!raw) return false;
     try {
       const parsed = JSON.parse(raw) as LocalStoreData;
-      return Boolean(parsed && Array.isArray(parsed.items) && parsed.items.length > 0);
+      if (!parsed) return false;
+      const items = Array.isArray(parsed.items) ? parsed.items : [];
+      const shopping = Array.isArray(parsed.shoppingList) ? parsed.shoppingList : [];
+      return (
+        items.some((i) => !SAMPLE_ITEM_RE.test(i._id || '')) ||
+        shopping.some((r) => !/^shop_demo_/.test(r._id || ''))
+      );
     } catch {
       return false;
+    }
+  },
+
+  /** 迁移到云端成功后打标记，之后不再显示迁移入口 */
+  markLocalMigrated(): void {
+    try {
+      if (typeof wx !== 'undefined') wx.setStorageSync(LOCAL_MIGRATED_KEY, Date.now());
+    } catch {
+      // 标记失败最多是下次还显示入口，导入本身会去重
     }
   },
 };

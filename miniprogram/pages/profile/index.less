@@ -88,6 +88,20 @@ button.avatar-btn:not([size='mini']) {
   color: var(--ink-muted);
 }
 
+.head-skel {
+  display: block;
+  height: 32rpx;
+}
+
+.head-skel--name {
+  width: 200rpx;
+  height: 44rpx;
+}
+
+.head-skel--sub {
+  width: 320rpx;
+}
+
 .mode-badge {
   font-size: 22rpx;
   color: var(--ink-secondary);
@@ -231,6 +245,9 @@ button.avatar-btn:not([size='mini']) {
 }
 
 .trend-rate {
+  /* 固定一行高度：没开始记录的月份文字为空，也要占位，柱子才能对齐 */
+  height: 32rpx;
+  line-height: 32rpx;
   font-size: 22rpx;
   color: var(--ink-muted);
 }
@@ -680,4 +697,19 @@ button.avatar-btn:not([size='mini']) {
 
 .trend-bar-wrap--before {
   background-color: transparent;
+}
+
+/* 提醒次数攒满后按钮变灰，仍可点（点了提示已充足） */
+.pill-btn--muted {
+  background-color: var(--bg-muted);
+  color: var(--ink-muted);
+  border-color: transparent;
+}
+
+/*
+ * 弹窗打开时 fk-sheet 会隐藏原生 tabBar，可视区变高；页面滚到底部时内容会往下跳一截。
+ * 弹窗期间在底部补上 tabBar 的高度，滚动位置就不会被压缩。
+ */
+.page-container--sheet {
+  padding-bottom: calc(96rpx + 48px + env(safe-area-inset-bottom));
 }

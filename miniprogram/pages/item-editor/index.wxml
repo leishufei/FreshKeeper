@@ -1,11 +1,21 @@
 <view class="page-container page-container--editor">
+  <!-- 从首页「+ 录入」进来：一次放多件可以直接切到买菜速录 -->
+  <view wx:if="{{fromDashboard}}" class="mode-switch">
+    <view class="mode-switch__opt mode-switch__opt--on">逐件录入</view>
+    <view class="mode-switch__opt" hover-class="is-pressed" bindtap="onSwitchToBatch">买菜速录</view>
+  </view>
   <!-- 新增模式下，提供单行横向常用速录胶囊 -->
   <view wx:if="{{!editingItemId}}" class="preset-card">
     <view class="preset-head">
       <text class="preset-label">常用速录</text>
       <text class="preset-hint">{{spaceName}}</text>
     </view>
-    <scroll-view scroll-x class="preset-scroll">
+    <view wx:if="{{!ready}}" class="preset-scroll preset-loading">
+      <view class="skeleton-block preset-chip-skeleton" />
+      <view class="skeleton-block preset-chip-skeleton" />
+      <view class="skeleton-block preset-chip-skeleton" />
+    </view>
+    <scroll-view wx:else scroll-x class="preset-scroll">
       <view
         wx:for="{{presets}}"
         wx:key="id"
@@ -54,9 +64,10 @@
         range="{{locations}}"
         range-key="name"
         value="{{locationIndex}}"
+        disabled="{{!ready}}"
         bindchange="onLocationChange"
       >
-        <view class="form-picker">{{locations[locationIndex].name}}<text class="chevron">›</text></view>
+        <view class="form-picker">{{ready ? locations[locationIndex].name : '加载中…'}}<text class="chevron">›</text></view>
       </picker>
     </view>
 
@@ -289,8 +300,8 @@
   </view>
 
   <view class="bottom-bar">
-    <button class="btn-brand" loading="{{saving}}" bindtap="onSaveItem">
-      {{editingItemId ? '保存修改' : '保存并放入「' + locations[locationIndex].name + '」'}}
+    <button class="btn-brand" loading="{{saving}}" disabled="{{!ready}}" bindtap="onSaveItem">
+      {{!ready ? '加载中…' : editingItemId ? '保存修改' : '保存并放入「' + locations[locationIndex].name + '」'}}
     </button>
   </view>
 
